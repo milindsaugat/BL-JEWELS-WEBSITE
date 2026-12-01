@@ -193,3 +193,22 @@ export const uploadService = {
 export const adminBadgeService = {
   getBadges: () => api.get('/auth/admin/sidebar-badges').then((res) => res.data?.badges || {}),
 };
+
+
+export const gullakService = {
+  getOverview: () => api.get('/gullak/admin/overview').then((res) => res.data),
+  getPlans: (params) => api.get('/gullak/admin/plans', { params }).then((res) => res.data),
+  getPlanById: (id) => api.get(`/gullak/admin/plans/${id}`).then((res) => res.data),
+  markAllViewed: () => api.post('/gullak/admin/plans/mark-all-viewed').then((res) => res.data),
+  verifyKyc: (id, data) => api.patch(`/gullak/admin/plans/${id}/kyc`, data).then((res) => res.data),
+  updateDueDate: (id, data) => api.patch(`/gullak/admin/plans/${id}/due-date`, data).then((res) => res.data),
+  recordPayment: (id, data) => api.post(`/gullak/admin/plans/${id}/record-payment`, data).then((res) => res.data),
+  sendReminder: (id) => api.post(`/gullak/admin/plans/${id}/remind`).then((res) => res.data),
+  cancelPlan: (id, data) => api.post(`/gullak/admin/plans/${id}/cancel`, data).then((res) => res.data),
+  deletePlan: (id, reason) => api.delete(`/gullak/admin/plans/${id}`, { data: { reason } }).then((res) => res.data),
+  getTraces: () => api.get('/gullak/admin/traces').then((res) => res.data),
+  getConfig: () => api.get('/gullak/config').then((res) => res.data),
+  updateConfig: (data) => api.put('/gullak/admin/config', data).then((res) => res.data),
+  triggerCronSweep: (manual = true) =>
+    api.get('/gullak/cron/tick', { params: { manual: manual ? '1' : '0' } }).then((res) => res.data),
+};

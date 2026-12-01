@@ -676,3 +676,296 @@ Agra Flagship: Suresh Mall, Civil Lines, Agra, Uttar Pradesh 282002
 
   return { sent: true };
 };
+
+
+/**
+ * Shagun Gullak — Installment Payment Receipt Email
+ */
+export const sendGullakPaymentReceiptEmail = async ({
+  to,
+  subscriberName,
+  gullakId,
+  monthNumber,
+  tenureMonths = 10,
+  amountPaid,
+  totalPrincipalPaid,
+  receiptNumber,
+  paymentMethod = 'razorpay',
+  transactionId = '',
+  paidAt = new Date(),
+  nextDueDate = null,
+  paidBy = 'self',
+}) => {
+  if (!to || !isEmailConfigured()) {
+    return { sent: false, reason: !to ? 'no_recipient' : 'smtp_not_configured' };
+  }
+
+  try {
+    const { user, pass } = getSmtpCredentials();
+    const transporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user, pass },
+    });
+
+    const safeName = escapeHtml(subscriberName || 'Valued Patron');
+    const safeId = escapeHtml(gullakId || '');
+    const safeReceipt = escapeHtml(receiptNumber || '');
+    const safeTxn = escapeHtml(transactionId || 'Verified');
+    const formattedAmt = `₹${Number(amountPaid || 0).toLocaleString('en-IN')}`;
+    const formattedTotal = `₹${Number(totalPrincipalPaid || 0).toLocaleString('en-IN')}`;
+    const formattedPaidAt = new Date(paidAt).toLocaleString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    const formattedNextDue = nextDueDate
+      ? new Date(nextDueDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+      : 'All 10 installments completed — awaiting 11th month maturity!';
+
+    await transporter.sendMail({
+      from: `"BL Jewels — Shagun Gullak" <${user}>`,
+      to,
+      replyTo: user,
+      subject: `Shagun Gullak Receipt (${safeId}) — Installment ${monthNumber} of ${tenureMonths}`,
+      headers: getDeliverabilityHeaders(user),
+      text: `Namaste ${safeName}, Installment #${monthNumber}/${tenureMonths} of ${formattedAmt} for ${safeId} is confirmed. Receipt: ${safeReceipt}. Total Principal Paid: ${formattedTotal}. Next Due: ${formattedNextDue}.`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+        ${EMAIL_HEAD_FONTS}
+        <body style="margin:0;padding:0;background-color:#FAF7F2;color:#292321;">
+          <table width="100%" cellpadding="0" cellspacing="0" style="padding:36px 16px;background-color:#FAF7F2;">
+            <tr>
+              <td align="center">
+                <table width="100%" cellpadding="0" cellspacing="0" class="email-container" style="max-width:560px;background:#FFFFFF;border-radius:24px;overflow:hidden;box-shadow:0 10px 36px rgba(28,20,16,0.06);">
+                  <tr>
+                    <td align="center" style="padding:32px;border-bottom:1px solid #F3EDE5;">
+                      <img src="${BRAND_LOGO_URL}" alt="BL Jewels" height="48" style="height:48px;display:block;margin:0 auto;border:0;" />
+                      <p style="margin:10px 0 0;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#9C7D46;">Shagun Gullak 10+1 &bull; Payment Receipt</p>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="padding:30px 34px;">
+                      <h2 style="margin:0 0 8px;font-size:20px;color:#1C1410;">Installment #${monthNumber} of ${tenureMonths} Confirmed</h2>
+                      <p style="margin:0 0 20px;font-size:13.5px;line-height:1.6;color:#57534E;">
+                        Namaste <strong>${safeName}</strong>, thank you for your Shagun Gullak installment payment${paidBy === 'guest' ? ' (completed via Click to Pay)' : ''}.
+                      </p>
+                      <div style="background:#FAF7F2;border:1px solid #E9DEC9;border-radius:16px;padding:18px 20px;margin-bottom:20px;">
+                        <table width="100%" cellpadding="4" cellspacing="0" style="font-size:13px;color:#292321;">
+                          <tr><td style="color:#78716C;">Gullak ID</td><td align="right" style="font-weight:700;color:#930303;font-family:monospace;">${safeId}</td></tr>
+                          <tr><td style="color:#78716C;">Receipt No.</td><td align="right" style="font-weight:600;">${safeReceipt}</td></tr>
+                          <tr><td style="color:#78716C;">Installment Amount</td><td align="right" style="font-weight:800;font-size:16px;color:#930303;">${formattedAmt}</td></tr>
+                          <tr><td style="color:#78716C;">Payment Mode</td><td align="right" style="text-transform:uppercase;">${escapeHtml(paymentMethod)}</td></tr>
+                          <tr><td style="color:#78716C;">Transaction Ref</td><td align="right" style="font-family:monospace;">${safeTxn}</td></tr>
+                          <tr><td style="color:#78716C;">Paid On</td><td align="right">${formattedPaidAt}</td></tr>
+                          <tr><td style="color:#78716C;border-top:1px solid #E9DEC9;padding-top:8px;">Total Principal Deposited</td><td align="right" style="font-weight:700;border-top:1px solid #E9DEC9;padding-top:8px;">${formattedTotal}</td></tr>
+                        </table>
+                      </div>
+                      <p style="margin:0;font-size:12.5px;color:#57534E;"><strong>Next Installment Due:</strong> ${formattedNextDue}</p>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="padding:20px 32px;background-color:#FAF7F2;border-top:1px solid #F3EDE5;text-align:center;">
+                      <p style="margin:0;font-size:11px;font-weight:700;color:#9C7D46;">100% Certified BIS 916 Hallmark Purity Guarantee</p>
+                      <p style="margin:4px 0 0;font-size:10.5px;color:#A8A29E;">BL Jewels &bull; Shagun Gullak Concierge</p>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        </body>
+        </html>
+      `,
+    });
+    return { sent: true };
+  } catch (err) {
+    console.warn('sendGullakPaymentReceiptEmail error:', err.message);
+    return { sent: false, reason: err.message };
+  }
+};
+
+/**
+ * Shagun Gullak — 5-Day Pre-Due / Overdue Payment Reminder Email (sent up to 3x daily)
+ */
+export const sendGullakReminderEmail = async ({
+  to,
+  subscriberName,
+  gullakId,
+  monthNumber,
+  tenureMonths = 10,
+  amountDue,
+  dueDate,
+  daysRemaining,
+  slotLabel = 'Reminder',
+}) => {
+  if (!to || !isEmailConfigured()) {
+    return { sent: false, reason: !to ? 'no_recipient' : 'smtp_not_configured' };
+  }
+
+  try {
+    const { user, pass } = getSmtpCredentials();
+    const transporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user, pass },
+    });
+
+    const safeName = escapeHtml(subscriberName || 'Valued Patron');
+    const safeId = escapeHtml(gullakId || '');
+    const formattedAmt = `₹${Number(amountDue || 0).toLocaleString('en-IN')}`;
+    const formattedDue = new Date(dueDate).toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+    const urgencyText =
+      daysRemaining < 0
+        ? `Overdue by ${Math.abs(daysRemaining)} day(s) — Pay now to protect your 10+1 discount`
+        : daysRemaining === 0
+        ? 'Due Today — Pay before midnight to avoid a late payment mark'
+        : `Due in ${daysRemaining} day(s) (${formattedDue})`;
+
+    const payUrl = `${process.env.CLIENT_URL || 'https://client-six-eta-24.vercel.app'}/shagun-gullak?pay=${encodeURIComponent(gullakId)}`;
+
+    await transporter.sendMail({
+      from: `"BL Jewels — Shagun Gullak" <${user}>`,
+      to,
+      replyTo: user,
+      subject: `Reminder (${slotLabel}): Shagun Gullak Installment #${monthNumber} Due — ${safeId}`,
+      headers: getDeliverabilityHeaders(user),
+      text: `Namaste ${safeName}, Your Shagun Gullak (${safeId}) Installment #${monthNumber} of ${formattedAmt} is ${urgencyText}. Pay at ${payUrl}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+        ${EMAIL_HEAD_FONTS}
+        <body style="margin:0;padding:0;background-color:#FAF7F2;color:#292321;">
+          <table width="100%" cellpadding="0" cellspacing="0" style="padding:36px 16px;background-color:#FAF7F2;">
+            <tr>
+              <td align="center">
+                <table width="100%" cellpadding="0" cellspacing="0" class="email-container" style="max-width:540px;background:#FFFFFF;border-radius:24px;overflow:hidden;box-shadow:0 10px 36px rgba(28,20,16,0.06);">
+                  <tr>
+                    <td align="center" style="padding:30px;border-bottom:1px solid #F3EDE5;">
+                      <img src="${BRAND_LOGO_URL}" alt="BL Jewels" height="46" style="height:46px;display:block;margin:0 auto;border:0;" />
+                      <p style="margin:8px 0 0;font-size:10.5px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#930303;">Shagun Gullak &bull; ${escapeHtml(slotLabel)}</p>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="padding:30px 32px;">
+                      <h2 style="margin:0 0 10px;font-size:20px;color:#1C1410;">Installment #${monthNumber} of ${tenureMonths} Reminder</h2>
+                      <p style="margin:0 0 18px;font-size:13.5px;line-height:1.6;color:#57534E;">
+                        Namaste <strong>${safeName}</strong>, this is a friendly reminder to keep your 100% 11th-month discount intact by paying on time (remember: more than 2 late payments forfeits bonus discounts).
+                      </p>
+                      <div style="background:#FFF8F6;border:1px solid #F3D1CD;border-radius:16px;padding:18px;margin-bottom:22px;">
+                        <p style="margin:0 0 6px;font-size:12px;color:#930303;font-weight:700;">${urgencyText}</p>
+                        <p style="margin:0 0 4px;font-size:13px;"><strong>Gullak ID:</strong> <span style="font-family:monospace;">${safeId}</span></p>
+                        <p style="margin:0;font-size:15px;"><strong>Installment Amount:</strong> <span style="color:#930303;font-weight:800;">${formattedAmt}</span></p>
+                      </div>
+                      <div style="text-align:center;">
+                        <a href="${payUrl}" style="display:inline-block;padding:13px 28px;background:#930303;color:#FFFFFF;text-decoration:none;border-radius:12px;font-weight:700;font-size:13px;">Click to Pay Installment</a>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="padding:18px 32px;background-color:#FAF7F2;border-top:1px solid #F3EDE5;text-align:center;font-size:11px;color:#78716C;">
+                      BL Jewels Shagun Gullak 10+1 Plan &bull; Auto-Reminder Service
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        </body>
+        </html>
+      `,
+    });
+    return { sent: true };
+  } catch (err) {
+    console.warn('sendGullakReminderEmail error:', err.message);
+    return { sent: false, reason: err.message };
+  }
+};
+
+/**
+ * Shagun Gullak — Maturity / Voucher Issued Email
+ */
+export const sendGullakMaturityVoucherEmail = async ({
+  to,
+  subscriberName,
+  gullakId,
+  voucherCode,
+  voucherValue,
+  principalAmount,
+  bonusAmount,
+  validUntil,
+}) => {
+  if (!to || !isEmailConfigured()) {
+    return { sent: false, reason: !to ? 'no_recipient' : 'smtp_not_configured' };
+  }
+
+  try {
+    const { user, pass } = getSmtpCredentials();
+    const transporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user, pass },
+    });
+
+    const safeName = escapeHtml(subscriberName || 'Valued Patron');
+    const formattedTotal = `₹${Number(voucherValue || 0).toLocaleString('en-IN')}`;
+    const formattedBonus = `₹${Number(bonusAmount || 0).toLocaleString('en-IN')}`;
+    const formattedValid = new Date(validUntil).toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+
+    await transporter.sendMail({
+      from: `"BL Jewels — Shagun Gullak" <${user}>`,
+      to,
+      replyTo: user,
+      subject: `Congratulations! Your Shagun Gullak Voucher ${voucherCode} (${formattedTotal}) is Ready`,
+      headers: getDeliverabilityHeaders(user),
+      text: `Namaste ${safeName}, Your Shagun Gullak (${gullakId}) voucher ${voucherCode} worth ${formattedTotal} (including ${formattedBonus} bonus) is ready and valid until ${formattedValid}.`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+        ${EMAIL_HEAD_FONTS}
+        <body style="margin:0;padding:0;background-color:#FAF7F2;color:#292321;">
+          <table width="100%" cellpadding="0" cellspacing="0" style="padding:36px 16px;background-color:#FAF7F2;">
+            <tr>
+              <td align="center">
+                <table width="100%" cellpadding="0" cellspacing="0" class="email-container" style="max-width:540px;background:#FFFFFF;border-radius:24px;overflow:hidden;box-shadow:0 10px 36px rgba(28,20,16,0.06);">
+                  <tr>
+                    <td align="center" style="padding:32px;border-bottom:1px solid #F3EDE5;">
+                      <img src="${BRAND_LOGO_URL}" alt="BL Jewels" height="48" style="height:48px;display:block;margin:0 auto;border:0;" />
+                      <p style="margin:8px 0 0;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#9C7D46;">Shagun Gullak &bull; Voucher Issued</p>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="padding:30px 32px;text-align:center;">
+                      <h2 style="margin:0 0 10px;font-size:21px;color:#1C1410;">Your Jewellery Voucher is Unlocked!</h2>
+                      <p style="margin:0 0 20px;font-size:13.5px;color:#57534E;">Namaste <strong>${safeName}</strong>, your Shagun Gullak plan (<strong>${escapeHtml(gullakId)}</strong>) has issued your exclusive shopping voucher.</p>
+                      <div style="background:#FAF7F2;border:1px dashed #C9A44A;border-radius:18px;padding:20px;margin-bottom:20px;">
+                        <p style="margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:1.5px;color:#9C7D46;">VOUCHER CODE</p>
+                        <p style="margin:0 0 10px;font-size:26px;font-weight:800;font-family:monospace;color:#930303;letter-spacing:3px;">${escapeHtml(voucherCode)}</p>
+                        <p style="margin:0 0 4px;font-size:15px;font-weight:700;color:#1C1410;">Total Value: ${formattedTotal}</p>
+                        <p style="margin:0;font-size:12px;color:#57534E;">Principal: ₹${Number(principalAmount || 0).toLocaleString('en-IN')} + Special Bonus: ${formattedBonus}</p>
+                      </div>
+                      <p style="margin:0;font-size:12px;color:#78716C;">Valid until <strong>${formattedValid}</strong> (7 months) for Diamond studded, Gemstone studded, Plain Gold & Preset Solitaire jewellery. Cannot be clubbed with other accounts.</p>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        </body>
+        </html>
+      `,
+    });
+    return { sent: true };
+  } catch (err) {
+    console.warn('sendGullakMaturityVoucherEmail error:', err.message);
+    return { sent: false, reason: err.message };
+  }
+};

@@ -928,6 +928,7 @@ export const getAdminSidebarBadges = async (req, res) => {
     let unviewedSubscribers = 0;
     let pendingVerification = 0;
     let pendingReviews = 0;
+    let gullakAlerts = 0;
 
     if (getDbStatus()) {
       const Order = (await import('../models/Order.js')).default;
@@ -935,8 +936,11 @@ export const getAdminSidebarBadges = async (req, res) => {
       const User = (await import('../models/User.js')).default;
       const Subscriber = (await import('../models/Subscriber.js')).default;
       const Review = (await import('../models/Review.js')).default;
+      const GullakPlan = (await import('../models/GullakPlan.js')).default;
 
-      const [ordersPending, customersNew, ticketsUnviewed, subsUnviewed, verifications, unapprovedReviews] =
+      const fiveDaysAhead = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+
+      const [ordersPending, customersNew, ticketsUnviewed, subsUnviewed, verifications, unapprovedReviews, gullakCount] =
         await Promise.all([
           Order.countDocuments({
             adminViewed: false,
@@ -959,6 +963,21 @@ export const getAdminSidebarBadges = async (req, res) => {
           Review.countDocuments({
             isApproved: false,
           }).catch(() => 0),
+          GullakPlan.countDocuments({
+            $or: [
+              { adminViewed: false },
+              { status: 'active', 'subscriberDetails.kycStatus': { $in: ['pending', 'submitted'] } },
+              {
+                status: 'active',
+                installments: {
+                  $elemMatch: {
+                    status: { $nin: ['paid', 'late_paid'] },
+                    dueDate: { $lte: fiveDaysAhead },
+                  },
+                },
+              },
+            ],
+          }).catch(() => 0),
         ]);
 
       unviewedOrders = ordersPending;
@@ -967,6 +986,7 @@ export const getAdminSidebarBadges = async (req, res) => {
       unviewedSubscribers = subsUnviewed;
       pendingVerification = verifications;
       pendingReviews = unapprovedReviews;
+      gullakAlerts = gullakCount;
     } else {
       unviewedOrders = (memoryStore.orders || []).filter((o) => o.adminViewed === false).length;
       unviewedCustomers = (memoryStore.users || []).filter(
@@ -982,6 +1002,7 @@ export const getAdminSidebarBadges = async (req, res) => {
         (o) => o.payment?.status === 'verification_pending'
       ).length;
       pendingReviews = 0;
+      gullakAlerts = 0;
     }
 
     return res.json({
@@ -993,6 +1014,7 @@ export const getAdminSidebarBadges = async (req, res) => {
         subscribers: unviewedSubscribers,
         verificationPending: pendingVerification,
         reviews: pendingReviews,
+        gullak: gullakAlerts,
       },
     });
   } catch (error) {

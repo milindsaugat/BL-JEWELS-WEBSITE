@@ -1,5 +1,9 @@
 import User from '../models/User.js';
 import Order from '../models/Order.js';
+import GullakPlan from '../models/GullakPlan.js';
+import GullakVoucher from '../models/GullakVoucher.js';
+import SupportTicket from '../models/SupportTicket.js';
+import DeletedRecordTrace from '../models/DeletedRecordTrace.js';
 import { memoryStore } from '../config/memoryStore.js';
 import mongoose from 'mongoose';
 
@@ -363,8 +367,10 @@ export const updateUserDetails = async (req, res) => {
  * Delete user account permanently
  */
 export const deleteUser = async (req, res) => {
+  const session = await mongoose.startSession();
   try {
     const { id } = req.params;
+    const reason = String(req.body?.reason || req.query?.reason || 'Deleted by administrator').trim();
 
     if (req.user && String(req.user._id) === id) {
       return res.status(400).json({
@@ -380,18 +386,68 @@ export const deleteUser = async (req, res) => {
       return res.json({ success: true, message: 'User account removed.' });
     }
 
-    const user = await User.findByIdAndDelete(id);
-    if (!user) {
-      return res.status(404).json({ success: false, message: 'User not found.' });
-    }
+    let deletedSummary = '';
+    await session.withTransaction(async () => {
+      const user = await User.findById(id).select('-password -resetToken -resetOtp -refreshToken').session(session);
+      if (!user) {
+        throw new Error('User not found.');
+      }
+
+      const [gullakPlans, gullakVouchers, orders, tickets] = await Promise.all([
+        GullakPlan.find({ user: user._id }).session(session),
+        GullakVoucher.find({ user: user._id }).session(session),
+        Order.find({ user: user._id }).session(session),
+        SupportTicket.find({ user: user._id }).session(session),
+      ]);
+
+      const deletedAt = new Date();
+      const purgeAt = new Date(deletedAt.getTime() + 60 * 24 * 60 * 60 * 1000);
+      deletedSummary = `${gullakPlans.length} Gullak plan(s), ${orders.length} order(s), ${tickets.length} ticket(s)`;
+
+      await DeletedRecordTrace.create(
+        [
+          {
+            entityType: 'user_bundle',
+            originalId: String(user._id),
+            identifier: user.email || user.phone || String(user._id),
+            displayName: user.name || 'Customer',
+            summary: `Customer deleted with ${deletedSummary}`,
+            snapshot: {
+              user: user.toObject(),
+              gullakPlans: gullakPlans.map((g) => g.toObject()),
+              gullakVouchers: gullakVouchers.map((v) => v.toObject()),
+              orders: orders.map((o) => o.toObject()),
+              tickets: tickets.map((t) => t.toObject()),
+            },
+            deletedByAdminId: String(req.user?._id || ''),
+            deletedByAdminName: req.user?.name || 'Administrator',
+            deleteReason: reason,
+            deletedAt,
+            purgeAt,
+          },
+        ],
+        { session }
+      );
+
+      await Promise.all([
+        GullakPlan.deleteMany({ user: user._id }).session(session),
+        GullakVoucher.deleteMany({ user: user._id }).session(session),
+        Order.deleteMany({ user: user._id }).session(session),
+        SupportTicket.deleteMany({ user: user._id }).session(session),
+        User.deleteOne({ _id: user._id }).session(session),
+      ]);
+    });
 
     res.json({
       success: true,
-      message: 'User account deleted successfully.',
+      message: `Customer and linked records (${deletedSummary}) cleared and archived in 60-day trace vault.`,
     });
   } catch (error) {
     console.error('Error deleting user:', error);
-    res.status(500).json({ success: false, message: 'Failed to delete user account.' });
+    const status = error.message === 'User not found.' ? 404 : 500;
+    res.status(status).json({ success: false, message: error.message || 'Failed to delete user account.' });
+  } finally {
+    await session.endSession();
   }
 };
 

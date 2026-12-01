@@ -54,6 +54,12 @@ export const CartPage = () => {
       const res = await couponService.validateCoupon({
         code: couponInput.trim(),
         cartTotal: subtotal,
+        cartItems: items.map((item) => ({
+          productId: item.productId || item._id || item.product,
+          name: item.name,
+          categoryName: item.categoryName || item.category?.name || '',
+          metal: item.metal,
+        })),
       });
 
       if (res.success && res.coupon) {

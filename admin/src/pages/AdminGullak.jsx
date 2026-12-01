@@ -1,0 +1,1411 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useSearchParams } from 'react-router-dom';
+import {
+  Search,
+  Bell,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  Calendar,
+  ShieldAlert,
+  Trash2,
+  Printer,
+  Send,
+  RefreshCw,
+  Upload,
+  Lock,
+  Eye,
+  PlusCircle,
+  Settings,
+  History,
+  X,
+  IndianRupee,
+  ExternalLink,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { gullakService, uploadService } from '../services/api';
+import { GullakIcon } from '../components/GullakIcon';
+
+const formatINR = (val) => `₹${Number(val || 0).toLocaleString('en-IN')}`;
+const formatDate = (d) =>
+  d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+
+const STATUS_PILLS = {
+  active: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  matured: 'bg-amber-50 text-amber-800 border-amber-200',
+  early_redeemed: 'bg-purple-50 text-purple-800 border-purple-200',
+  redeemed: 'bg-stone-100 text-stone-700 border-stone-200',
+  cancelled_by_user: 'bg-rose-50 text-rose-700 border-rose-200',
+  cancelled_by_admin: 'bg-red-50 text-red-800 border-red-200',
+};
+
+const KYC_PILLS = {
+  verified: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  submitted: 'bg-blue-50 text-blue-700 border-blue-200',
+  pending: 'bg-amber-50 text-amber-800 border-amber-200',
+  rejected: 'bg-red-50 text-red-700 border-red-200',
+};
+
+export const AdminGullak = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab') || 'plans';
+
+  const [activeTab, setActiveTab] = useState(initialTab);
+  const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState({});
+  const [notifications, setNotifications] = useState([]);
+  const [plans, setPlans] = useState([]);
+  const [traces, setTraces] = useState([]);
+  const [config, setConfig] = useState(null);
+
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [kycFilter, setKycFilter] = useState('all');
+
+  // Detail Modal
+  const [selectedPlan, setSelectedPlan] = useState(null);
+  const [planLoading, setPlanLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [kycRejectReason, setKycRejectReason] = useState('');
+  const [dueDayEdit, setDueDayEdit] = useState(5);
+  const [graceEdit, setGraceEdit] = useState(0);
+  const [offlineForm, setOfflineForm] = useState({
+    paymentMethod: 'bank_transfer',
+    transactionId: '',
+    markAsOnTime: false,
+    note: '',
+  });
+  const [cancelModal, setCancelModal] = useState({ open: false, reason: '', refundMode: 'Bank Transfer (NEFT)', refundReference: '' });
+
+  // Trace Detail Modal
+  const [selectedTrace, setSelectedTrace] = useState(null);
+
+  // CMS Config Edit State
+  const [cmsDraft, setCmsDraft] = useState(null);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
+  const [savingCms, setSavingCms] = useState(false);
+
+  const switchTab = (t) => {
+    setActiveTab(t);
+    setSearchParams({ tab: t }, { replace: true });
+  };
+
+  const loadAll = async () => {
+    setLoading(true);
+    try {
+      const [overviewRes, plansRes, tracesRes] = await Promise.all([
+        gullakService.getOverview(),
+        gullakService.getPlans({ status: statusFilter, kycStatus: kycFilter, search }),
+        gullakService.getTraces(),
+      ]);
+      setStats(overviewRes?.stats || {});
+      setNotifications(overviewRes?.notifications || []);
+      if (overviewRes?.config) {
+        setConfig(overviewRes.config);
+        setCmsDraft((prev) => prev || overviewRes.config);
+      }
+      setPlans(plansRes?.plans || []);
+      setTraces(tracesRes?.traces || []);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to load Shagun Gullak data.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadAll();
+  }, [statusFilter, kycFilter]);
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    if (tabParam && ['plans', 'reminders', 'cms', 'traces'].includes(tabParam)) {
+      setActiveTab(tabParam);
+    } else if (!tabParam) {
+      setActiveTab('plans');
+    }
+    const planIdParam = searchParams.get('plan');
+    if (planIdParam) {
+      openPlanDetail(planIdParam);
+    }
+  }, [searchParams]);
+
+  const openPlanDetail = async (id) => {
+    setPlanLoading(true);
+    try {
+      const res = await gullakService.getPlanById(id);
+      if (res?.plan) {
+        setSelectedPlan(res.plan);
+        setDueDayEdit(res.plan.dueDayOfMonth || 5);
+        setGraceEdit(res.plan.gracePeriodDays || 0);
+        window.dispatchEvent(new CustomEvent('bl-badges-refresh'));
+      }
+    } catch (err) {
+      toast.error('Could not load Gullak details.');
+    } finally {
+      setPlanLoading(false);
+    }
+  };
+
+  const handleKycDecision = async (decision) => {
+    if (!selectedPlan) return;
+    setBusy(true);
+    try {
+      const res = await gullakService.verifyKyc(selectedPlan._id, {
+        decision,
+        rejectionReason: decision === 'rejected' ? kycRejectReason : '',
+      });
+      toast.success(res.message || `KYC marked ${decision}`);
+      setSelectedPlan(res.plan);
+      loadAll();
+      window.dispatchEvent(new CustomEvent('bl-badges-refresh'));
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'KYC update failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUpdateDueSchedule = async () => {
+    if (!selectedPlan) return;
+    setBusy(true);
+    try {
+      const res = await gullakService.updateDueDate(selectedPlan._id, {
+        dueDayOfMonth: Number(dueDayEdit),
+        gracePeriodDays: Number(graceEdit),
+      });
+      toast.success('Due date & grace schedule updated.');
+      setSelectedPlan(res.plan);
+      loadAll();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to update schedule.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRecordOfflinePayment = async (e) => {
+    e.preventDefault();
+    if (!selectedPlan) return;
+    setBusy(true);
+    try {
+      const res = await gullakService.recordPayment(selectedPlan._id, offlineForm);
+      toast.success(res.message || 'Payment recorded & receipt emailed.');
+      setSelectedPlan(res.plan);
+      setOfflineForm({ paymentMethod: 'bank_transfer', transactionId: '', markAsOnTime: false, note: '' });
+      loadAll();
+      window.dispatchEvent(new CustomEvent('bl-badges-refresh'));
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to record payment.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSendManualReminder = async (planId) => {
+    setBusy(true);
+    try {
+      const res = await gullakService.sendReminder(planId);
+      toast.success(res.message || 'Reminder dispatched.');
+      if (selectedPlan?._id === planId && res.plan) setSelectedPlan(res.plan);
+      loadAll();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to dispatch reminder.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRunReminderSweep = async () => {
+    setBusy(true);
+    try {
+      const res = await gullakService.triggerCronSweep(true);
+      const s = res.summary || {};
+      toast.success(
+        `Sweep complete: ${s.plansChecked || 0} plans checked, ${s.remindersTriggered || 0} reminder(s) queued, ${s.maturedCount || 0} matured.`
+      );
+      loadAll();
+    } catch (err) {
+      toast.error('Failed to run reminder sweep.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAdminCancelPlan = async () => {
+    if (!selectedPlan || !cancelModal.reason.trim()) {
+      toast.error('Please enter cancellation/discrepancy reason.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await gullakService.cancelPlan(selectedPlan._id, cancelModal);
+      toast.success(res.message || 'Plan cancelled & refund recorded.');
+      setCancelModal({ open: false, reason: '', refundMode: 'Bank Transfer (NEFT)', refundReference: '' });
+      setSelectedPlan(res.plan);
+      loadAll();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Cancellation failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteToTrace = async (plan) => {
+    const reason = window.prompt(
+      `Move ${plan.gullakId} (${plan.subscriberDetails?.fullName}) to 60-Day Trace Vault?\n\nActive data will be cleared immediately and auto-purged permanently after 60 days.\nEnter reason:`,
+      'Removed by administrator'
+    );
+    if (reason === null) return;
+    setBusy(true);
+    try {
+      const res = await gullakService.deletePlan(plan._id, reason);
+      toast.success(res.message || 'Moved to 60-day trace vault.');
+      if (selectedPlan?._id === plan._id) setSelectedPlan(null);
+      loadAll();
+      window.dispatchEvent(new CustomEvent('bl-badges-refresh'));
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Delete failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleBannerUpload = async (file, targetField) => {
+    if (!file) return;
+    setUploadingBanner(true);
+    try {
+      const res = await uploadService.uploadImage(file, 'bl-jewels/gullak-banners');
+      if (res?.url) {
+        setCmsDraft((prev) => ({ ...prev, [targetField]: res.url }));
+        toast.success('Banner image uploaded!');
+      }
+    } catch (err) {
+      toast.error('Banner upload failed.');
+    } finally {
+      setUploadingBanner(false);
+    }
+  };
+
+  const handleSaveCms = async (e) => {
+    e.preventDefault();
+    if (!cmsDraft) return;
+    setSavingCms(true);
+    try {
+      const res = await gullakService.updateConfig(cmsDraft);
+      setConfig(res.config);
+      setCmsDraft(res.config);
+      toast.success(res.message || 'Shagun Gullak rules & banner saved!');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to save configuration.');
+    } finally {
+      setSavingCms(false);
+    }
+  };
+
+  const printAdminReceipt = (plan, inst) => {
+    const win = window.open('', '_blank', 'width=850,height=700');
+    if (!win) {
+      toast.error('Please allow popups to print receipt.');
+      return;
+    }
+    const html = `
+      <!doctype html>
+      <html>
+        <head>
+          <title>Shagun Gullak Receipt — ${plan.gullakId} (M${inst.monthNumber})</title>
+          <style>
+            body { font-family: 'Segoe UI', Arial, sans-serif; padding: 32px; color: #1c1917; }
+            .box { border: 1px solid #d6d3d1; border-radius: 14px; padding: 28px; max-width: 740px; margin: 0 auto; }
+            .top { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #930303; padding-bottom: 16px; margin-bottom: 20px; }
+            .brand { color: #930303; font-size: 22px; font-weight: 800; letter-spacing: 1px; }
+            .tag { font-size: 11px; color: #78716c; text-transform: uppercase; letter-spacing: 1.5px; }
+            table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 13px; }
+            td { padding: 8px 6px; border-bottom: 1px solid #f5f5f4; }
+            .label { color: #78716c; }
+            .val { font-weight: 700; text-align: right; }
+            .footer { margin-top: 26px; font-size: 11px; color: #78716c; display: flex; justify-content: space-between; }
+          </style>
+        </head>
+        <body>
+          <div class="box">
+            <div class="top">
+              <div>
+                <div class="brand">BL JEWELS</div>
+                <div class="tag">Shagun Gullak 10+1 &bull; Installment Receipt</div>
+              </div>
+              <div style="text-align:right;font-size:12px;">
+                <div><strong>Receipt:</strong> ${inst.receiptNumber || 'SGR-VERIFIED'}</div>
+                <div><strong>Gullak ID:</strong> ${plan.gullakId}</div>
+              </div>
+            </div>
+            <table>
+              <tr><td class="label">Subscriber Name</td><td class="val">${plan.subscriberDetails?.fullName}</td></tr>
+              <tr><td class="label">Mobile / Email</td><td class="val">${plan.subscriberDetails?.phone} &bull; ${plan.subscriberDetails?.email}</td></tr>
+              <tr><td class="label">Nominee</td><td class="val">${plan.nomineeDetails?.name} (${plan.nomineeDetails?.relationship})</td></tr>
+              <tr><td class="label">Installment No.</td><td class="val">Month ${inst.monthNumber} of ${plan.tenureMonths} ${inst.isLate ? '(Late)' : '(On Time)'}</td></tr>
+              <tr><td class="label">Amount Paid</td><td class="val" style="color:#930303;font-size:16px;">${formatINR(inst.amountPaid)}</td></tr>
+              <tr><td class="label">Payment Mode</td><td class="val" style="text-transform:uppercase;">${inst.paymentMethod} (${inst.paidBy || 'self'})</td></tr>
+              <tr><td class="label">Transaction Ref</td><td class="val">${inst.transactionId || inst.razorpayPaymentId || '—'}</td></tr>
+              <tr><td class="label">Paid Timestamp</td><td class="val">${new Date(inst.paidAt).toLocaleString('en-IN')}</td></tr>
+              <tr><td class="label">Total Principal Deposited</td><td class="val">${formatINR(plan.totalPrincipalPaid)}</td></tr>
+            </table>
+            <div class="footer">
+              <span>100% Certified BIS 916 Hallmark Purity Guarantee</span>
+              <span>BL Jewels &bull; Suresh Mall, Civil Lines, Agra</span>
+            </div>
+          </div>
+          <script>window.onload = () => { window.print(); };</script>
+        </body>
+      </html>
+    `;
+    win.document.write(html);
+    win.document.close();
+  };
+
+  const filteredPlans = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return plans;
+    return plans.filter(
+      (p) =>
+        p.gullakId?.toLowerCase().includes(q) ||
+        p.subscriberDetails?.fullName?.toLowerCase().includes(q) ||
+        p.subscriberDetails?.phone?.includes(q) ||
+        p.subscriberDetails?.email?.toLowerCase().includes(q)
+    );
+  }, [plans, search]);
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="bg-white border border-stone-200 rounded-2xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5">
+          <div className="w-12 h-12 rounded-2xl bg-[#FAF0ED] text-[#930303] border border-[#930303]/15 flex items-center justify-center shrink-0">
+            <GullakIcon size={26} />
+          </div>
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-widest text-[#930303]">
+              BL Jewels &bull; 10+1 Jewellery Savings Engine
+            </p>
+            <h1 className="text-xl sm:text-2xl font-bold text-stone-900 mt-0.5">
+              Shagun Gullak Management
+            </h1>
+            <p className="text-xs text-stone-500 mt-1">
+              Manage 10+1 subscriptions, KYC ID proofs, 5-day (3x/day) payment reminders, CMS banner &amp; 60-day trace logs.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleRunReminderSweep}
+            disabled={busy}
+            className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <Bell size={14} />
+            <span>Run Reminder Sweep Now</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              gullakService.markAllViewed().then(() => {
+                window.dispatchEvent(new CustomEvent('bl-badges-refresh'));
+                loadAll();
+              });
+            }}
+            className="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-xs font-semibold cursor-pointer"
+          >
+            ✓ Mark Viewed
+          </button>
+          <button
+            type="button"
+            onClick={loadAll}
+            disabled={loading}
+            className="px-3.5 py-2 bg-white border border-stone-200 hover:border-[#930303]/40 text-stone-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw size={14} className={loading ? 'animate-spin text-[#930303]' : ''} />
+            <span>Refresh</span>
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Metrics */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+        <div className="bg-white p-4 rounded-2xl border border-stone-200">
+          <p className="text-[11px] font-medium text-stone-500">Active Gullaks</p>
+          <p className="text-2xl font-bold text-stone-900 mt-1">{stats.totalActive || 0}</p>
+          <p className="text-[10px] text-emerald-600 mt-0.5">{stats.totalPlans || 0} total enrolled</p>
+        </div>
+        <div className="bg-white p-4 rounded-2xl border border-stone-200">
+          <p className="text-[11px] font-medium text-stone-500">Total Deposited</p>
+          <p className="text-2xl font-bold text-[#930303] mt-1">{formatINR(stats.totalCollected)}</p>
+          <p className="text-[10px] text-stone-400 mt-0.5">Principal across all plans</p>
+        </div>
+        <div className="bg-white p-4 rounded-2xl border border-stone-200">
+          <p className="text-[11px] font-medium text-stone-500">Pending KYC Proofs</p>
+          <p className="text-2xl font-bold text-blue-700 mt-1">{stats.pendingKyc || 0}</p>
+          <p className="text-[10px] text-stone-400 mt-0.5">30-day compliance window</p>
+        </div>
+        <div className="bg-white p-4 rounded-2xl border border-stone-200">
+          <p className="text-[11px] font-medium text-stone-500">Due Within 5 Days</p>
+          <p className="text-2xl font-bold text-amber-700 mt-1">{stats.dueSoonCount || 0}</p>
+          <p className="text-[10px] text-stone-400 mt-0.5">3x/day email reminder active</p>
+        </div>
+        <div className="bg-white p-4 rounded-2xl border border-stone-200">
+          <p className="text-[11px] font-medium text-stone-500">60-Day Deleted Traces</p>
+          <p className="text-2xl font-bold text-stone-700 mt-1">{stats.traceCount || 0}</p>
+          <p className="text-[10px] text-stone-400 mt-0.5">Auto-purges after 60 days</p>
+        </div>
+      </div>
+
+      {/* Sub-navigation Tabs */}
+      <div className="flex flex-wrap gap-2 bg-white p-2 rounded-2xl border border-stone-200">
+        {[
+          { id: 'plans', label: `Subscriptions (${plans.length})`, icon: GullakIcon },
+          { id: 'reminders', label: `Payment Reminders & Bell (${notifications.length})`, icon: Bell },
+          { id: 'cms', label: 'Banner, Calculator & Rules CMS', icon: Settings },
+          { id: 'traces', label: `60-Day Trace Vault (${traces.length})`, icon: History },
+        ].map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => switchTab(id)}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
+              activeTab === id
+                ? 'bg-[#930303] text-white shadow-xs'
+                : 'text-stone-600 hover:bg-stone-100'
+            }`}
+          >
+            <Icon size={15} />
+            <span>{label}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* TAB 1: SUBSCRIPTIONS LIST */}
+      {activeTab === 'plans' && (
+        <div className="space-y-4">
+          <div className="bg-white p-4 rounded-2xl border border-stone-200 flex flex-col md:flex-row items-center justify-between gap-3">
+            <div className="relative w-full md:w-80">
+              <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Search Gullak ID, name, mobile, email..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full pl-9 pr-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-[#930303]"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs font-medium text-stone-700"
+              >
+                <option value="all">All Statuses</option>
+                <option value="active">Active</option>
+                <option value="matured">Matured</option>
+                <option value="early_redeemed">Early Redeemed</option>
+                <option value="cancelled_by_user">User Cancelled</option>
+                <option value="cancelled_by_admin">Admin Cancelled</option>
+              </select>
+
+              <select
+                value={kycFilter}
+                onChange={(e) => setKycFilter(e.target.value)}
+                className="px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs font-medium text-stone-700"
+              >
+                <option value="all">All KYC States</option>
+                <option value="submitted">Submitted (Needs Review)</option>
+                <option value="pending">Pending Proof</option>
+                <option value="verified">Verified</option>
+                <option value="rejected">Rejected</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
+            {loading ? (
+              <div className="p-12 text-center text-xs text-stone-500">Loading Shagun Gullak subscriptions...</div>
+            ) : filteredPlans.length === 0 ? (
+              <div className="p-12 text-center text-xs text-stone-500">
+                No Shagun Gullak subscriptions match your filter.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-[#FAF7F2] text-stone-600 font-semibold uppercase tracking-wider text-[10px] border-b border-stone-200">
+                    <tr>
+                      <th className="py-3.5 px-4">Gullak ID &amp; Start</th>
+                      <th className="py-3.5 px-4">Subscriber &amp; Nominee</th>
+                      <th className="py-3.5 px-4">Monthly / Deposited</th>
+                      <th className="py-3.5 px-4">Progress &amp; Bonus</th>
+                      <th className="py-3.5 px-4">KYC Status</th>
+                      <th className="py-3.5 px-4">Next Due</th>
+                      <th className="py-3.5 px-4">Plan Status</th>
+                      <th className="py-3.5 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {filteredPlans.map((plan) => {
+                      const nextInst = plan.installments?.find(
+                        (i) => i.status !== 'paid' && i.status !== 'late_paid'
+                      );
+                      return (
+                        <tr key={plan._id} className="hover:bg-stone-50/70 transition-colors">
+                          <td className="py-3.5 px-4">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono font-bold text-[#930303] text-[11px]">
+                                {plan.gullakId}
+                              </span>
+                              {plan.adminViewed === false && (
+                                <span className="px-1.5 py-0.5 text-[9px] font-black rounded bg-red-600 text-white">
+                                  NEW
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] text-stone-400 mt-0.5">
+                              Started {formatDate(plan.startDate)} &bull; Pay Day: {plan.dueDayOfMonth}th
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <div className="font-semibold text-stone-900">{plan.subscriberDetails?.fullName}</div>
+                            <div className="text-[10px] text-stone-500">{plan.subscriberDetails?.phone}</div>
+                            <div className="text-[10px] text-stone-400">
+                              Nominee: {plan.nomineeDetails?.name} ({plan.nomineeDetails?.relationship})
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <div className="font-bold text-stone-900">{formatINR(plan.monthlyAmount)}/mo</div>
+                            <div className="text-[10px] text-emerald-700 font-medium">
+                              Paid: {formatINR(plan.totalPrincipalPaid)}
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <div className="font-semibold text-stone-800">
+                              {plan.paidCount}/{plan.tenureMonths} paid
+                              {plan.lateCount > 0 && (
+                                <span className="ml-1 text-amber-700">({plan.lateCount} late)</span>
+                              )}
+                            </div>
+                            <div className="text-[10px] text-stone-500">
+                              Eligible Bonus: {plan.eligibleDiscountPercent}% ({formatINR(plan.projectedBonusAmount)})
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase border ${
+                                KYC_PILLS[plan.subscriberDetails?.kycStatus] || KYC_PILLS.pending
+                              }`}
+                            >
+                              {plan.subscriberDetails?.kycStatus || 'pending'}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            {nextInst ? (
+                              <div>
+                                <div className="font-semibold text-stone-800">M{nextInst.monthNumber}: {formatDate(nextInst.dueDate)}</div>
+                                <div className="text-[10px] text-stone-400 capitalize">{nextInst.status}</div>
+                              </div>
+                            ) : (
+                              <span className="text-emerald-700 font-medium">All Paid</span>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <span
+                              className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase border ${
+                                STATUS_PILLS[plan.status] || 'bg-stone-100 text-stone-700'
+                              }`}
+                            >
+                              {plan.status.replaceAll('_', ' ')}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openPlanDetail(plan._id)}
+                                className="px-3 py-1.5 bg-[#930303] hover:bg-[#7A0303] text-white rounded-lg font-semibold inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <Eye size={13} />
+                                <span>Manage</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteToTrace(plan)}
+                                title="Delete & Archive to 60-Day Trace"
+                                className="p-1.5 text-stone-400 hover:text-red-700 hover:bg-red-50 rounded-lg cursor-pointer"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: PAYMENT REMINDERS & BELL ALERTS */}
+      {activeTab === 'reminders' && (
+        <div className="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 pb-4">
+            <div>
+              <h2 className="text-base font-bold text-stone-900">
+                Active Payment Reminders (5 Days Before Due &bull; 3x Daily Email) &amp; KYC Alerts
+              </h2>
+              <p className="text-xs text-stone-500 mt-0.5">
+                Automated email notifications fire at 09:00 AM, 02:00 PM &amp; 07:00 PM IST for dues within {config?.reminderDaysBefore || 5} days.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleRunReminderSweep}
+              disabled={busy}
+              className="px-4 py-2 bg-[#930303] hover:bg-[#7A0303] text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Send size={13} />
+              <span>Dispatch Due Sweep Now</span>
+            </button>
+          </div>
+
+          {notifications.length === 0 ? (
+            <div className="py-12 text-center text-xs text-stone-500">
+              All active Shagun Gullak subscribers are up to date with no pending reminders or missing KYC.
+            </div>
+          ) : (
+            <div className="divide-y divide-stone-100">
+              {notifications.map((n) => (
+                <div key={n.id} className="py-3.5 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-bold text-xs text-[#930303]">{n.gullakId}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                          n.type === 'overdue'
+                            ? 'bg-red-100 text-red-800'
+                            : n.type === 'due_soon'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-blue-100 text-blue-800'
+                        }`}
+                      >
+                        {n.type.replaceAll('_', ' ')}
+                      </span>
+                    </div>
+                    <p className="text-xs font-semibold text-stone-900 mt-1">
+                      {n.subscriberName} &bull; {n.phone} &bull; {n.email}
+                    </p>
+                    <p className="text-xs text-stone-600 mt-0.5">{n.message}</p>
+                    {n.lastReminderAt && (
+                      <p className="text-[10px] text-stone-400 mt-0.5">
+                        Last reminder sent: {new Date(n.lastReminderAt).toLocaleString('en-IN')}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openPlanDetail(n.planId)}
+                      className="px-3 py-1.5 border border-stone-200 rounded-lg text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
+                    >
+                      Open Plan
+                    </button>
+                    {n.type !== 'kyc_review' && n.type !== 'kyc_missing' && (
+                      <button
+                        type="button"
+                        onClick={() => handleSendManualReminder(n.planId)}
+                        disabled={busy}
+                        className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Send size={12} />
+                        <span>Send Reminder Email</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 3: BANNER, CALCULATOR & RULES CMS */}
+      {activeTab === 'cms' && cmsDraft && (
+        <form onSubmit={handleSaveCms} className="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 pb-4">
+            <div>
+              <h2 className="text-base font-bold text-stone-900">Shagun Gullak Banner, EMI Calculator &amp; Rules CMS</h2>
+              <p className="text-xs text-stone-500 mt-0.5">
+                Configure dynamic plan limits (no hardcoded amounts), pay dates, reminder slots &amp; storefront hero banners.
+              </p>
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(cmsDraft.isActive)}
+                onChange={(e) => setCmsDraft({ ...cmsDraft, isActive: e.target.checked })}
+                className="accent-[#930303] w-4 h-4"
+              />
+              <span>Accepting New Enrollments</span>
+            </label>
+          </div>
+
+          {/* Hero Banner Upload */}
+          <div className="grid md:grid-cols-2 gap-5">
+            <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-stone-200 space-y-3">
+              <label className="block text-xs font-bold text-stone-800">Desktop Hero Banner Image</label>
+              {cmsDraft.heroBannerImage && (
+                <img
+                  src={cmsDraft.heroBannerImage}
+                  alt="Hero Banner"
+                  className="w-full h-36 object-cover rounded-xl border border-stone-200"
+                />
+              )}
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  placeholder="https://... or upload image"
+                  value={cmsDraft.heroBannerImage || ''}
+                  onChange={(e) => setCmsDraft({ ...cmsDraft, heroBannerImage: e.target.value })}
+                  className="flex-1 px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs"
+                />
+                <label className="px-3 py-2 bg-[#930303] text-white rounded-xl text-xs font-semibold cursor-pointer flex items-center gap-1.5">
+                  <Upload size={13} />
+                  <span>{uploadingBanner ? '...' : 'Upload'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => handleBannerUpload(e.target.files?.[0], 'heroBannerImage')}
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-stone-200 space-y-3">
+              <label className="block text-xs font-bold text-stone-800">Mobile Hero Banner Image (Optional)</label>
+              {cmsDraft.heroMobileBannerImage && (
+                <img
+                  src={cmsDraft.heroMobileBannerImage}
+                  alt="Mobile Hero Banner"
+                  className="w-full h-36 object-cover rounded-xl border border-stone-200"
+                />
+              )}
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  placeholder="https://... or upload mobile banner"
+                  value={cmsDraft.heroMobileBannerImage || ''}
+                  onChange={(e) => setCmsDraft({ ...cmsDraft, heroMobileBannerImage: e.target.value })}
+                  className="flex-1 px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs"
+                />
+                <label className="px-3 py-2 bg-stone-800 text-white rounded-xl text-xs font-semibold cursor-pointer flex items-center gap-1.5">
+                  <Upload size={13} />
+                  <span>Upload</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => handleBannerUpload(e.target.files?.[0], 'heroMobileBannerImage')}
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          {/* Copy & CTA */}
+          <div className="grid md:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">Hero Badge</label>
+              <input
+                type="text"
+                value={cmsDraft.heroBadgeText || ''}
+                onChange={(e) => setCmsDraft({ ...cmsDraft, heroBadgeText: e.target.value })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">Hero Title</label>
+              <input
+                type="text"
+                value={cmsDraft.heroTitle || ''}
+                onChange={(e) => setCmsDraft({ ...cmsDraft, heroTitle: e.target.value })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">CTA Button Text</label>
+              <input
+                type="text"
+                value={cmsDraft.ctaText || ''}
+                onChange={(e) => setCmsDraft({ ...cmsDraft, ctaText: e.target.value })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl text-xs"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-stone-700 mb-1">Hero Subtitle</label>
+            <textarea
+              rows={2}
+              value={cmsDraft.heroSubtitle || ''}
+              onChange={(e) => setCmsDraft({ ...cmsDraft, heroSubtitle: e.target.value })}
+              className="w-full px-3 py-2 border border-stone-200 rounded-xl text-xs"
+            />
+          </div>
+
+          {/* Calculator & Financial Limits */}
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">Min Monthly Amount (₹)</label>
+              <input
+                type="number"
+                value={cmsDraft.minInstallmentAmount ?? 1000}
+                onChange={(e) => setCmsDraft({ ...cmsDraft, minInstallmentAmount: Number(e.target.value) })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">Step Multiple (₹)</label>
+              <input
+                type="number"
+                value={cmsDraft.installmentStep ?? 100}
+                onChange={(e) => setCmsDraft({ ...cmsDraft, installmentStep: Number(e.target.value) })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">Max Monthly Amount (₹)</label>
+              <input
+                type="number"
+                value={cmsDraft.maxInstallmentAmount ?? 500000}
+                onChange={(e) => setCmsDraft({ ...cmsDraft, maxInstallmentAmount: Number(e.target.value) })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">Calculator Default (₹)</label>
+              <input
+                type="number"
+                value={cmsDraft.defaultCalculatorAmount ?? 5000}
+                onChange={(e) => setCmsDraft({ ...cmsDraft, defaultCalculatorAmount: Number(e.target.value) })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl text-xs"
+              />
+            </div>
+          </div>
+
+          {/* Rules & Reminder Settings */}
+          <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">Reminder Days Before Due</label>
+              <input
+                type="number"
+                value={cmsDraft.reminderDaysBefore ?? 5}
+                onChange={(e) => setCmsDraft({ ...cmsDraft, reminderDaysBefore: Number(e.target.value) })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">Grace Period (Days)</label>
+              <input
+                type="number"
+                value={cmsDraft.gracePeriodDays ?? 0}
+                onChange={(e) => setCmsDraft({ ...cmsDraft, gracePeriodDays: Number(e.target.value) })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">Max Late Payments Allowed</label>
+              <input
+                type="number"
+                value={cmsDraft.maxLatePaymentsAllowed ?? 2}
+                onChange={(e) => setCmsDraft({ ...cmsDraft, maxLatePaymentsAllowed: Number(e.target.value) })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">Voucher Validity (Months)</label>
+              <input
+                type="number"
+                value={cmsDraft.voucherValidityMonths ?? 7}
+                onChange={(e) => setCmsDraft({ ...cmsDraft, voucherValidityMonths: Number(e.target.value) })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">1st Inst Extra Discount (%)</label>
+              <input
+                type="number"
+                value={cmsDraft.firstInstallmentDiscountPercent ?? 0}
+                onChange={(e) => setCmsDraft({ ...cmsDraft, firstInstallmentDiscountPercent: Number(e.target.value) })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end pt-2">
+            <button
+              type="submit"
+              disabled={savingCms}
+              className="px-6 py-2.5 bg-[#930303] hover:bg-[#7A0303] text-white rounded-xl text-xs font-bold cursor-pointer shadow-sm"
+            >
+              {savingCms ? 'Saving Settings...' : 'Save Shagun Gullak CMS & Rules'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* TAB 4: 60-DAY DELETED TRACE VAULT */}
+      {activeTab === 'traces' && (
+        <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
+          <div className="p-5 border-b border-stone-200 flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-bold text-stone-900">60-Day Deletion Trace Vault</h2>
+              <p className="text-xs text-stone-500 mt-0.5">
+                Deleted users and Gullak subscriptions are completely wiped from live tables and preserved here for 60 days before permanent auto-purge.
+              </p>
+            </div>
+          </div>
+          {traces.length === 0 ? (
+            <div className="p-12 text-center text-xs text-stone-500">No deleted user or Gullak trace records in the last 60 days.</div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#FAF7F2] text-stone-600 font-semibold uppercase tracking-wider text-[10px] border-b border-stone-200">
+                  <tr>
+                    <th className="py-3 px-4">Type</th>
+                    <th className="py-3 px-4">Identifier / Gullak ID</th>
+                    <th className="py-3 px-4">Summary &amp; Reason</th>
+                    <th className="py-3 px-4">Deleted By / Date</th>
+                    <th className="py-3 px-4">Auto-Purge Countdown</th>
+                    <th className="py-3 px-4 text-right">Snapshot</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {traces.map((tr) => {
+                    const daysLeft = Math.max(
+                      0,
+                      Math.ceil((new Date(tr.purgeAt).getTime() - Date.now()) / (24 * 60 * 60 * 1000))
+                    );
+                    return (
+                      <tr key={tr._id} className="hover:bg-stone-50/70">
+                        <td className="py-3 px-4 uppercase font-bold text-[10px] text-[#930303]">
+                          {tr.entityType.replaceAll('_', ' ')}
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="font-semibold text-stone-900">{tr.displayName}</div>
+                          <div className="font-mono text-[11px] text-stone-500">{tr.identifier}</div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="text-stone-800">{tr.summary}</div>
+                          <div className="text-[10px] text-stone-400">Reason: {tr.deleteReason}</div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="text-stone-800">{tr.deletedByAdminName}</div>
+                          <div className="text-[10px] text-stone-400">{formatDate(tr.deletedAt)}</div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-semibold text-[10px]">
+                            {daysLeft} day(s) remaining
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedTrace(tr)}
+                            className="px-3 py-1 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg text-[11px] font-semibold cursor-pointer"
+                          >
+                            View Trace
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* PLAN MANAGEMENT MODAL */}
+      {selectedPlan &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-xs overflow-y-auto">
+            <div className="bg-white rounded-2xl max-w-4xl w-full p-5 sm:p-6 max-h-[92vh] overflow-y-auto space-y-5 shadow-2xl border border-stone-200 my-auto">
+              {/* Top Header */}
+              <div className="flex items-start justify-between border-b border-stone-200 pb-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-bold text-base text-[#930303]">{selectedPlan.gullakId}</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${STATUS_PILLS[selectedPlan.status]}`}>
+                      {selectedPlan.status.replaceAll('_', ' ')}
+                    </span>
+                  </div>
+                  <p className="text-xs text-stone-500 mt-1">
+                    {formatINR(selectedPlan.monthlyAmount)}/month &bull; {selectedPlan.paidCount}/{selectedPlan.tenureMonths} Paid &bull; Total Deposited: <strong>{formatINR(selectedPlan.totalPrincipalPaid)}</strong>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPlan(null)}
+                  className="p-1.5 rounded-lg text-stone-400 hover:text-stone-800 hover:bg-stone-100 cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {planLoading ? (
+                <div className="py-10 text-center text-xs text-stone-500">Refreshing plan details...</div>
+              ) : (
+                <>
+                  {/* Locked Subscriber, Nominee & KYC Proof */}
+                  <div className="grid md:grid-cols-2 gap-4">
+                    <div className="p-4 rounded-xl bg-[#FAF7F2] border border-stone-200 space-y-2 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-stone-900 flex items-center gap-1.5">
+                          <Lock size={13} className="text-[#930303]" />
+                          Subscriber Details (Locked for User)
+                        </span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${KYC_PILLS[selectedPlan.subscriberDetails?.kycStatus]}`}>
+                          KYC: {selectedPlan.subscriberDetails?.kycStatus}
+                        </span>
+                      </div>
+                      <p><strong>Name:</strong> {selectedPlan.subscriberDetails?.fullName}</p>
+                      <p><strong>Phone:</strong> {selectedPlan.subscriberDetails?.phone} &bull; <strong>Email:</strong> {selectedPlan.subscriberDetails?.email}</p>
+                      <p><strong>DOB:</strong> {formatDate(selectedPlan.subscriberDetails?.dob)} (18+ &amp; Resident Indian)</p>
+                      <p><strong>ID Proof:</strong> {selectedPlan.subscriberDetails?.idProofType?.toUpperCase()} — {selectedPlan.subscriberDetails?.idProofNumber || 'Not submitted yet'}</p>
+                      <p className="text-[11px] text-stone-500">KYC 30-Day Deadline: {formatDate(selectedPlan.subscriberDetails?.kycDueDate)}</p>
+
+                      {selectedPlan.subscriberDetails?.idProofUrl && (
+                        <a
+                          href={selectedPlan.subscriberDetails.idProofUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[#930303] font-semibold hover:underline pt-1"
+                        >
+                          <ExternalLink size={12} /> View Uploaded ID Document
+                        </a>
+                      )}
+
+                      {selectedPlan.subscriberDetails?.kycStatus !== 'verified' && (
+                        <div className="pt-2 border-t border-stone-200 space-y-2">
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleKycDecision('verified')}
+                              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                            >
+                              <CheckCircle2 size={13} /> Verify KYC
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleKycDecision('rejected')}
+                              className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                            >
+                              <XCircle size={13} /> Reject KYC
+                            </button>
+                          </div>
+                          <input
+                            type="text"
+                            placeholder="Rejection reason (if rejecting)..."
+                            value={kycRejectReason}
+                            onChange={(e) => setKycRejectReason(e.target.value)}
+                            className="w-full px-2.5 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px]"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-4">
+                      <div className="p-4 rounded-xl bg-[#FAF7F2] border border-stone-200 space-y-1.5 text-xs">
+                        <div className="font-bold text-stone-900 flex items-center gap-1.5">
+                          <Lock size={13} className="text-[#930303]" />
+                          Nominee Details (Locked for Succession)
+                        </div>
+                        <p><strong>Nominee Name:</strong> {selectedPlan.nomineeDetails?.name}</p>
+                        <p><strong>Relationship:</strong> {selectedPlan.nomineeDetails?.relationship}</p>
+                        <p><strong>Contact:</strong> {selectedPlan.nomineeDetails?.phone}</p>
+                        {selectedPlan.voucherCode && (
+                          <div className="mt-2 p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900">
+                            <strong>Issued Voucher:</strong> <span className="font-mono">{selectedPlan.voucherCode}</span> ({formatINR(selectedPlan.voucherValue)}, valid till {formatDate(selectedPlan.voucherExpiresAt)})
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Pay Date & Grace Period Override */}
+                      {selectedPlan.status === 'active' && (
+                        <div className="p-4 rounded-xl border border-stone-200 space-y-2.5 text-xs">
+                          <p className="font-bold text-stone-900 flex items-center gap-1.5">
+                            <Calendar size={13} className="text-[#930303]" />
+                            Manage Monthly Pay Date &amp; Grace Window
+                          </p>
+                          <div className="flex flex-wrap items-end gap-2">
+                            <div>
+                              <label className="block text-[10px] text-stone-500">Pay Day (1–28)</label>
+                              <input
+                                type="number"
+                                min={1}
+                                max={28}
+                                value={dueDayEdit}
+                                onChange={(e) => setDueDayEdit(e.target.value)}
+                                className="w-20 px-2.5 py-1.5 border border-stone-200 rounded-lg text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] text-stone-500">Grace Days</label>
+                              <input
+                                type="number"
+                                min={0}
+                                max={15}
+                                value={graceEdit}
+                                onChange={(e) => setGraceEdit(e.target.value)}
+                                className="w-20 px-2.5 py-1.5 border border-stone-200 rounded-lg text-xs"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={handleUpdateDueSchedule}
+                              className="px-3 py-1.5 bg-stone-900 hover:bg-black text-white rounded-lg text-[11px] font-semibold cursor-pointer"
+                            >
+                              Update Schedule
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Record Offline / Showroom Payment */}
+                  {selectedPlan.status === 'active' && selectedPlan.paidCount < selectedPlan.tenureMonths && (
+                    <form onSubmit={handleRecordOfflinePayment} className="p-4 rounded-xl border border-amber-200 bg-amber-50/40 space-y-3 text-xs">
+                      <p className="font-bold text-stone-900 flex items-center gap-1.5">
+                        <PlusCircle size={14} className="text-[#930303]" />
+                        Record Next Installment Payment (Showroom Cash / Bank Transfer)
+                      </p>
+                      <div className="grid sm:grid-cols-4 gap-2.5">
+                        <select
+                          value={offlineForm.paymentMethod}
+                          onChange={(e) => setOfflineForm({ ...offlineForm, paymentMethod: e.target.value })}
+                          className="px-2.5 py-1.5 bg-white border border-stone-200 rounded-lg text-xs"
+                        >
+                          <option value="bank_transfer">Bank / UPI Transfer</option>
+                          <option value="showroom_cash">Showroom Cash</option>
+                          <option value="card">Showroom Card POS</option>
+                        </select>
+                        <input
+                          type="text"
+                          placeholder="UTR / Cash Receipt Ref"
+                          value={offlineForm.transactionId}
+                          onChange={(e) => setOfflineForm({ ...offlineForm, transactionId: e.target.value })}
+                          className="px-2.5 py-1.5 bg-white border border-stone-200 rounded-lg text-xs"
+                        />
+                        <label className="flex items-center gap-1.5 text-[11px] text-stone-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={offlineForm.markAsOnTime}
+                            onChange={(e) => setOfflineForm({ ...offlineForm, markAsOnTime: e.target.checked })}
+                            className="accent-[#930303]"
+                          />
+                          <span>Waive late mark</span>
+                        </label>
+                        <button
+                          type="submit"
+                          disabled={busy}
+                          className="px-3 py-1.5 bg-[#930303] hover:bg-[#7A0303] text-white rounded-lg text-xs font-semibold cursor-pointer"
+                        >
+                          Mark Next Month Paid ({formatINR(selectedPlan.monthlyAmount)})
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  {/* 10+1 Installment Timeline */}
+                  <div className="space-y-2">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-stone-600">
+                      10-Month Installment Schedule &amp; Receipts
+                    </h3>
+                    <div className="grid sm:grid-cols-2 gap-2">
+                      {selectedPlan.installments?.map((inst) => {
+                        const isPaid = inst.status === 'paid' || inst.status === 'late_paid';
+                        return (
+                          <div
+                            key={inst.monthNumber}
+                            className={`p-3 rounded-xl border flex items-center justify-between gap-2 text-xs ${
+                              isPaid
+                                ? inst.isLate
+                                  ? 'bg-amber-50/70 border-amber-200'
+                                  : 'bg-emerald-50/60 border-emerald-200'
+                                : inst.status === 'missed'
+                                ? 'bg-red-50/60 border-red-200'
+                                : 'bg-stone-50 border-stone-200'
+                            }`}
+                          >
+                            <div>
+                              <div className="font-bold text-stone-900">
+                                Month {inst.monthNumber} &bull; {formatDate(inst.dueDate)}
+                              </div>
+                              <div className="text-[10px] text-stone-500 mt-0.5">
+                                {isPaid
+                                  ? `Paid ${formatINR(inst.amountPaid)} on ${formatDate(inst.paidAt)} (${inst.paidBy})${inst.isLate ? ' • LATE' : ''}`
+                                  : `Due: ${formatINR(selectedPlan.monthlyAmount)} • ${inst.status.toUpperCase()}`}
+                              </div>
+                            </div>
+                            {isPaid && (
+                              <button
+                                type="button"
+                                onClick={() => printAdminReceipt(selectedPlan, inst)}
+                                className="px-2.5 py-1 bg-white border border-stone-200 hover:border-[#930303] rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+                              >
+                                <Printer size={12} /> Receipt
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Admin Footer Actions */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-stone-200">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {selectedPlan.status === 'active' && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleSendManualReminder(selectedPlan._id)}
+                            className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Send size={13} /> Send Reminder Email
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setCancelModal({ ...cancelModal, open: true })}
+                            className="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <ShieldAlert size={13} /> Discrepancy Cancel &amp; Refund
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleDeleteToTrace(selectedPlan)}
+                        className="px-3.5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Trash2 size={13} /> Delete to 60-Day Trace
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPlan(null)}
+                      className="px-4 py-2 bg-stone-200 hover:bg-stone-300 text-stone-800 rounded-xl text-xs font-semibold cursor-pointer"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* DISCREPANCY CANCEL MODAL */}
+      {cancelModal.open &&
+        createPortal(
+          <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/60">
+            <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl border border-stone-200">
+              <h3 className="text-sm font-bold text-stone-900">Admin Cancel &amp; Refund (KYC / Discrepancy)</h3>
+              <p className="text-xs text-stone-500">
+                Per terms, BL Jewels may cancel &amp; refund {formatINR(selectedPlan?.totalPrincipalPaid)} if valid ID proof is not submitted within 30 days or details have discrepancies.
+              </p>
+              <input
+                type="text"
+                placeholder="Reason (e.g., ID proof not submitted within 30 days)"
+                value={cancelModal.reason}
+                onChange={(e) => setCancelModal({ ...cancelModal, reason: e.target.value })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl text-xs"
+              />
+              <input
+                type="text"
+                placeholder="Refund Mode (e.g., NEFT / Bank Transfer)"
+                value={cancelModal.refundMode}
+                onChange={(e) => setCancelModal({ ...cancelModal, refundMode: e.target.value })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl text-xs"
+              />
+              <input
+                type="text"
+                placeholder="Refund Reference / UTR"
+                value={cancelModal.refundReference}
+                onChange={(e) => setCancelModal({ ...cancelModal, refundReference: e.target.value })}
+                className="w-full px-3 py-2 border border-stone-200 rounded-xl text-xs"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCancelModal({ ...cancelModal, open: false })}
+                  className="px-4 py-2 bg-stone-100 rounded-xl text-xs font-semibold cursor-pointer"
+                >
+                  Back
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleAdminCancelPlan}
+                  className="px-4 py-2 bg-red-600 text-white rounded-xl text-xs font-semibold cursor-pointer"
+                >
+                  Confirm Cancel &amp; Refund
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* 60-DAY TRACE SNAPSHOT MODAL */}
+      {selectedTrace &&
+        createPortal(
+          <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/60">
+            <div className="bg-white rounded-2xl max-w-2xl w-full p-5 max-h-[85vh] overflow-y-auto space-y-3 shadow-2xl border border-stone-200">
+              <div className="flex items-center justify-between border-b border-stone-200 pb-2">
+                <h3 className="text-sm font-bold text-stone-900">
+                  60-Day Trace Snapshot: {selectedTrace.identifier}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setSelectedTrace(null)}
+                  className="p-1 text-stone-400 hover:text-stone-800 cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <p className="text-xs text-stone-600">
+                <strong>Deleted By:</strong> {selectedTrace.deletedByAdminName} &bull; <strong>Auto-Purge Date:</strong> {formatDate(selectedTrace.purgeAt)}
+              </p>
+              <pre className="p-3 bg-stone-900 text-stone-100 rounded-xl text-[11px] overflow-x-auto max-h-96">
+                {JSON.stringify(selectedTrace.snapshot, null, 2)}
+              </pre>
+            </div>
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+};
+
+export default AdminGullak;

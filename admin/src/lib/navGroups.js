@@ -16,7 +16,10 @@ import {
   Users,
   Landmark,
   Settings,
+  Bell,
+  History,
 } from 'lucide-react';
+import { GullakIcon } from '../components/GullakIcon';
 
 export const ADMIN_NAV_GROUPS = [
   {
@@ -86,6 +89,37 @@ export const ADMIN_NAV_GROUPS = [
         icon: MessageSquare,
         badgeKey: 'reviews',
         description: 'Customer stories & verified reviews',
+      },
+    ],
+  },
+  {
+    id: 'shagun-gullak',
+    title: 'Shagun Gullak',
+    items: [
+      {
+        label: 'All Gullak Plans',
+        path: '/shagun-gullak',
+        icon: GullakIcon,
+        badgeKey: 'gullak',
+        description: '10+1 subscriptions, KYC & monthly timeline',
+      },
+      {
+        label: 'Payment Reminders',
+        path: '/shagun-gullak?tab=reminders',
+        icon: Bell,
+        description: '5-day pre-due 3x/day alerts & notifications',
+      },
+      {
+        label: 'Banner & Rules CMS',
+        path: '/shagun-gullak?tab=cms',
+        icon: Image,
+        description: 'Hero banner, calculator & pay date settings',
+      },
+      {
+        label: '60-Day Trace Vault',
+        path: '/shagun-gullak?tab=traces',
+        icon: History,
+        description: 'Deleted users & Gullak archive (60-day TTL)',
       },
     ],
   },
@@ -174,6 +208,9 @@ export const isNavItemActive = (itemPath, location) => {
   }
   if (itemPath === '/blogs') {
     return pathname === '/blogs' && search !== '?tab=seo';
+  }
+  if (itemPath === '/shagun-gullak') {
+    return pathname === '/shagun-gullak' && (!search || search === '?tab=plans');
   }
   return pathname.startsWith(itemPath);
 };

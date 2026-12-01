@@ -3,7 +3,10 @@ import crypto from 'node:crypto';
 import Product from '../models/Product.js';
 import Order from '../models/Order.js';
 import Coupon from '../models/Coupon.js';
+import GullakVoucher from '../models/GullakVoucher.js';
+import GullakPlan from '../models/GullakPlan.js';
 import Setting from '../models/Setting.js';
+import { isGullakRestrictedItem } from '../controllers/couponController.js';
 export function orderLines(items) {
   if (!Array.isArray(items) || !items.length || items.length > 100) throw new Error('Add products to your bag first.');
   return items.map(item => {
@@ -45,40 +48,66 @@ export async function createInventoryOrder(user, body) {
   try {
     await session.withTransaction(async () => {
       const items = [];
+      const fetchedProducts = [];
       // MongoDB transactions must execute writes sequentially. A failed line rolls everything back.
       for (const line of lines) {
-        const product = await Product.findOneAndUpdate({ _id: line.product, isActive: true, variants: { $elemMatch: { sku: line.sku, stock: { $gte: line.quantity } } } }, { $inc: { 'variants.$.stock': -line.quantity } }, { session, new: true });
+        const product = await Product.findOneAndUpdate({ _id: line.product, isActive: true, variants: { $elemMatch: { sku: line.sku, stock: { $gte: line.quantity } } } }, { $inc: { 'variants.$.stock': -line.quantity } }, { session, new: true }).populate('category', 'name slug');
         if (!product) throw new Error('An item is no longer available in this quantity. Please update your bag.');
+        fetchedProducts.push(product);
         const variant = product.variants.find(v => v.sku === line.sku);
         items.push({ product: product._id, quantity: line.quantity, price: variant.discountPrice ?? variant.price,
           snapshot: { name: product.name, image: product.images[0]?.url, variant: variant.toObject(), metal: product.metal } });
       }
       const subtotal = items.reduce((sum, i) => sum + i.quantity * i.price, 0);
       let discount = 0;
+      let redeemedVoucher = null;
       if (body.couponCode) {
-        const coupon = await Coupon.findOne({
-          code: String(body.couponCode).toUpperCase(),
-          isActive: true,
-          validUntil: { $gt: new Date() }
-        }).session(session);
+        const cleanCode = String(body.couponCode).trim().toUpperCase();
+        if (cleanCode.startsWith('SGV-')) {
+          const voucher = await GullakVoucher.findOne({
+            code: cleanCode,
+            isUsed: false,
+            validUntil: { $gt: new Date() },
+          }).session(session);
+          if (!voucher) {
+            throw new Error('This Shagun Gullak voucher is invalid, already used, or expired.');
+          }
+          if (String(voucher.user) !== String(user)) {
+            throw new Error('Vouchers from different BL Jewels accounts cannot be clubbed or transferred.');
+          }
+          for (const p of fetchedProducts) {
+            const restricted = isGullakRestrictedItem(p);
+            if (restricted) {
+              throw new Error(`Shagun Gullak vouchers cannot be used to purchase ${restricted} (${p.name}).`);
+            }
+          }
+          discount = Math.min(Math.round(Number(voucher.totalValue || 0)), subtotal);
+          redeemedVoucher = voucher;
+        } else {
+          const coupon = await Coupon.findOne({
+            code: cleanCode,
+            isActive: true,
+            validUntil: { $gt: new Date() }
+          }).session(session);
 
-        if (!coupon || subtotal < coupon.minOrderValue) {
-          throw new Error('This coupon is not valid for this order.');
+          if (!coupon || subtotal < coupon.minOrderValue) {
+            throw new Error('This coupon is not valid for this order.');
+          }
+
+          if (coupon.usageLimit && (coupon.usedCount || 0) >= coupon.usageLimit) {
+            throw new Error('This coupon has reached its maximum usage limit.');
+          }
+
+          const calculated = coupon.discountType === 'percentage'
+            ? ((coupon.maxDiscount && Number(coupon.maxDiscount) > 0)
+                ? Math.min((subtotal * coupon.value) / 100, Number(coupon.maxDiscount))
+                : (subtotal * coupon.value) / 100)
+            : Math.min(coupon.value, subtotal);
+          discount = Math.round(calculated);
+
+          // Atomically increment used count
+          await Coupon.updateOne({ _id: coupon._id }, { $inc: { usedCount: 1 } }).session(session);
         }
-
-        if (coupon.usageLimit && (coupon.usedCount || 0) >= coupon.usageLimit) {
-          throw new Error('This coupon has reached its maximum usage limit.');
-        }
-
-        const calculated = coupon.discountType === 'percentage'
-          ? ((coupon.maxDiscount && Number(coupon.maxDiscount) > 0)
-              ? Math.min((subtotal * coupon.value) / 100, Number(coupon.maxDiscount))
-              : (subtotal * coupon.value) / 100)
-          : Math.min(coupon.value, subtotal);
-        discount = Math.round(calculated);
-
-        // Atomically increment used count
-        await Coupon.updateOne({ _id: coupon._id }, { $inc: { usedCount: 1 } }).session(session);
       }
 
       // Fetch dynamic shipping rules
@@ -125,6 +154,29 @@ export async function createInventoryOrder(user, body) {
         }],
         isGift: !!body.isGift, giftNote: String(body.giftNote || '').slice(0, 500),
         adminViewed: false }], { session });
+
+      if (redeemedVoucher) {
+        await GullakVoucher.updateOne(
+          { _id: redeemedVoucher._id },
+          { $set: { isUsed: true, usedOnOrderId: order._id, usedAt: new Date() } },
+          { session }
+        );
+        await GullakPlan.updateOne(
+          { _id: redeemedVoucher.gullakPlan },
+          {
+            $set: { status: 'redeemed' },
+            $push: {
+              auditTrail: {
+                action: 'VOUCHER_REDEEMED',
+                note: `Voucher ${redeemedVoucher.code} redeemed on order ${order.orderNumber}.`,
+                actorRole: 'customer',
+                actorName: address.name || 'Customer',
+              },
+            },
+          },
+          { session }
+        );
+      }
     });
     return order;
   } finally { await session.endSession(); }

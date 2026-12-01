@@ -35,6 +35,8 @@ import subscriberRoutes from './routes/subscriber.routes.js';
 import blogRoutes from './routes/blog.routes.js';
 import ticketRoutes from './routes/ticket.routes.js';
 import legalRoutes from './routes/legal.routes.js';
+import gullakRoutes from './routes/gullak.routes.js';
+import { startGullakScheduler } from './services/gullakScheduler.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -159,12 +161,14 @@ app.use('/api/v1/subscribers', subscriberRoutes);
 app.use('/api/v1/blogs', blogRoutes);
 app.use('/api/v1/tickets', ticketRoutes);
 app.use('/api/v1/legal', legalRoutes);
+app.use('/api/v1/gullak', gullakRoutes);
 
 // Error Handling
 app.use(errorHandler);
 
 // Standalone Server Start (When not executed as Vercel Serverless Function)
 if (!process.env.VERCEL) {
+  startGullakScheduler();
   app.listen(PORT, () => {
     console.log(`\n✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦`);
     console.log(`✦ BL JEWELS — API SERVER RUNNING ON PORT ${PORT} ✦`);

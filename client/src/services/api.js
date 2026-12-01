@@ -214,3 +214,18 @@ export const settingsService = {
 
 
 
+
+
+export const gullakService = {
+  getConfig: () => api.get('/gullak/config').then((res) => res.data),
+  lookupById: (gullakId) =>
+    api.get(`/gullak/lookup/${encodeURIComponent(String(gullakId || '').trim().toUpperCase())}`).then((res) => res.data),
+  initPay: (data) => api.post('/gullak/pay/init', data).then((res) => res.data),
+  verifyPay: (data) => api.post('/gullak/pay/verify', data).then((res) => res.data),
+  initEnrollPay: (monthlyAmount) => api.post('/gullak/enroll/init-payment', { monthlyAmount }).then((res) => res.data),
+  enroll: (data) => api.post('/gullak/enroll', data).then((res) => res.data),
+  getMyPlans: () => api.get('/gullak/my').then((res) => res.data),
+  submitKyc: (id, data) => api.post(`/gullak/my/${id}/kyc`, data).then((res) => res.data),
+  redeemEarly: (id) => api.post(`/gullak/my/${id}/redeem-early`).then((res) => res.data),
+  cancelPlan: (id, reason) => api.post(`/gullak/my/${id}/cancel`, { reason }).then((res) => res.data),
+};

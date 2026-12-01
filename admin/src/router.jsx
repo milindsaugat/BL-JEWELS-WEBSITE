@@ -18,6 +18,7 @@ import { AdminBlogs } from './pages/AdminBlogs';
 import AdminSupport from './pages/AdminSupport';
 import { AdminPaymentAccounts } from './pages/AdminPaymentAccounts';
 import { AdminSettings } from './pages/AdminSettings';
+import { AdminGullak } from './pages/AdminGullak';
 import { useAuthStore } from './store/authStore';
 
 // Protected route wrapper
@@ -66,6 +67,10 @@ export const router = createBrowserRouter([
       {
         path: 'orders',
         element: <AdminOrders />,
+      },
+      {
+        path: 'shagun-gullak',
+        element: <AdminGullak />,
       },
       {
         path: 'users',

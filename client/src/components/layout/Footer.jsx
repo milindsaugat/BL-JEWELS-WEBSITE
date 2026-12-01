@@ -49,6 +49,7 @@ const exploreLinks = [
 ];
 
 const careLinks = [
+  ['Shagun Gullak (10+1)',      '/shagun-gullak'],
   ['Contact Us',                '/contact'],
   ['Official Bank & QR Details','/bank-accounts'],
   ['Live Bullion Rates',        '/live-rate'],

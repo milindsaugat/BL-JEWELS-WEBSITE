@@ -10,6 +10,8 @@ import { api, orderService, authService, ticketService, uploadService, productSe
 import { useAuthStore } from '../store/authStore';
 import { ProductCard } from '../components/product/ProductCard';
 import OtpInput from '../components/common/OtpInput';
+import { ShagunGullakLogoIcon } from '../components/gullak/GullakIcons';
+import { AccountGullakPanel } from '../components/gullak/AccountGullakPanel';
 
 const emptyAddress = { label: 'Home', name: '', phone: '', line1: '', line2: '', city: '', state: '', pincode: '' };
 const emptyTicket = {
@@ -79,7 +81,7 @@ export const AccountPage = () => {
   const { user, isAuthenticated, logout, updateUser, wishlist } = useAuthStore();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlTab = searchParams.get('tab');
-  const validTabs = ['orders', 'support', 'addresses', 'profile', 'wishlist'];
+  const validTabs = ['orders', 'gullak', 'support', 'addresses', 'profile', 'wishlist'];
 
   const [tab, setTab] = useState(() => {
     if (urlTab && validTabs.includes(urlTab)) return urlTab;
@@ -744,6 +746,7 @@ export const AccountPage = () => {
   const openTicketCount = tickets.filter((t) => !['resolved', 'closed'].includes(t.status)).length;
   const tabs = [
     ['orders', 'My orders', Package],
+    ['gullak', 'Shagun Gullak (10+1)', ShagunGullakLogoIcon],
     ['support', `Support tickets${openTicketCount ? ` (${openTicketCount})` : ''}`, LifeBuoy],
     ['addresses', 'Address book', MapPin],
     ['profile', 'My profile', User],
@@ -1367,6 +1370,8 @@ export const AccountPage = () => {
                     })}
                   </>
                 )}
+
+                {tab === 'gullak' && <AccountGullakPanel />}
 
                 {tab === 'support' && (
                   <div className="space-y-4">

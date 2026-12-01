@@ -22,6 +22,7 @@ const BlogPage = lazy(() => import('./pages/BlogPage').then(module => ({ default
 const BlogDetailPage = lazy(() => import('./pages/BlogDetailPage').then(module => ({ default: module.BlogDetailPage })));
 const BankAccountsPage = lazy(() => import('./pages/BankAccountsPage').then(module => ({ default: module.BankAccountsPage })));
 const LegalPage = lazy(() => import('./pages/LegalPage').then(module => ({ default: module.LegalPage })));
+const ShagunGullakPage = lazy(() => import('./pages/ShagunGullakPage').then(module => ({ default: module.ShagunGullakPage })));
 
 // Admin Pages
 const AdminLogin = lazy(() => import('./pages/admin/AdminLogin').then(module => ({ default: module.AdminLogin })));
@@ -57,6 +58,7 @@ export const AppRoutes = () => {
         <Route path="/blog" element={<BlogPage />} />
         <Route path="/blog/:slug" element={<BlogDetailPage />} />
         <Route path="/bank-accounts" element={<BankAccountsPage />} />
+        <Route path="/shagun-gullak" element={<ShagunGullakPage />} />
         <Route path="/page/:slug" element={<LegalPage />} />
         <Route path="/privacy-policy" element={<LegalPage />} />
         <Route path="/terms-and-conditions" element={<LegalPage />} />

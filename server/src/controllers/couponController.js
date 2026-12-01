@@ -1,5 +1,7 @@
 import { memoryStore } from '../config/memoryStore.js';
 import Coupon from '../models/Coupon.js';
+import GullakVoucher from '../models/GullakVoucher.js';
+import Product from '../models/Product.js';
 import { getDbStatus } from '../config/db.js';
 
 export const DEFAULT_COUPONS = [
@@ -147,7 +149,23 @@ export const getPublicCoupons = async (req, res) => {
 /**
  * Unified coupon validation calculation logic
  */
-export const calculateCouponDiscount = async (rawCode, rawCartTotal) => {
+export const isGullakRestrictedItem = (item = {}) => {
+  const name = String(item.name || item.title || item.snapshot?.name || '').toLowerCase();
+  const cat = String(item.categoryName || item.category?.name || item.category?.slug || item.category || '').toLowerCase();
+  const metalType = String(item.metal?.type || item.snapshot?.metal?.type || '').toLowerCase();
+  const combined = `${name} ${cat} ${metalType}`;
+
+  if (combined.includes('silver')) return 'Silver Jewellery & Silver Coins';
+  if (combined.includes('gold coin') || combined.includes('coin') || combined.includes('bullion')) {
+    return 'Gold & Silver Coins';
+  }
+  if (combined.includes('solitaire') && !combined.includes('preset') && !combined.includes('studded')) {
+    return 'Loose Solitaires';
+  }
+  return null;
+};
+
+export const calculateCouponDiscount = async (rawCode, rawCartTotal, options = {}) => {
   if (!rawCode || typeof rawCode !== 'string') {
     return { valid: false, message: 'Please provide a promo code to apply.' };
   }
@@ -155,6 +173,73 @@ export const calculateCouponDiscount = async (rawCode, rawCartTotal) => {
   const code = rawCode.trim().toUpperCase();
   const cartTotal = Math.max(0, Number(rawCartTotal) || 0);
   const now = new Date();
+  const { userId = null, cartItems = [] } = options || {};
+
+  // Check if Shagun Gullak 10+1 Voucher (SGV-...)
+  if (getDbStatus() && code.startsWith('SGV-')) {
+    const voucher = await GullakVoucher.findOne({ code }).lean();
+    if (!voucher) {
+      return { valid: false, message: `Shagun Gullak voucher "${code}" was not found.` };
+    }
+    if (voucher.isUsed) {
+      return { valid: false, message: `Shagun Gullak voucher "${code}" has already been redeemed.` };
+    }
+    if (new Date(voucher.validUntil) <= now) {
+      return {
+        valid: false,
+        message: `Shagun Gullak voucher "${code}" expired on ${new Date(voucher.validUntil).toLocaleDateString('en-IN')}.`,
+      };
+    }
+    if (!userId || String(voucher.user) !== String(userId)) {
+      return {
+        valid: false,
+        message: 'Shagun Gullak vouchers are locked to the subscriber account and cannot be clubbed across different accounts.',
+      };
+    }
+
+    // Validate jewellery item eligibility against terms
+    const productIds = cartItems.map((c) => c.productId || c.product || c._id).filter((id) => /^[a-f0-9]{24}$/i.test(String(id || '')));
+    if (productIds.length > 0) {
+      const dbProducts = await Product.find({ _id: { $in: productIds } }).populate('category', 'name slug').lean();
+      for (const p of dbProducts) {
+        const restrictedReason = isGullakRestrictedItem(p);
+        if (restrictedReason) {
+          return {
+            valid: false,
+            message: `Shagun Gullak vouchers cannot be redeemed on ${restrictedReason} (${p.name}). Only Diamond studded, Gemstone studded, Plain Gold & Preset Solitaire jewellery are eligible.`,
+          };
+        }
+      }
+    }
+    for (const c of cartItems) {
+      const restrictedReason = isGullakRestrictedItem(c);
+      if (restrictedReason) {
+        return {
+          valid: false,
+          message: `Shagun Gullak vouchers cannot be redeemed on ${restrictedReason}. Eligible: Diamond studded, Gemstone, Plain Gold & Preset Solitaire jewellery.`,
+        };
+      }
+    }
+
+    const calculatedDiscount = Math.min(Math.round(Number(voucher.totalValue || 0)), cartTotal);
+    return {
+      valid: true,
+      coupon: {
+        _id: voucher._id,
+        code: voucher.code,
+        title: `Shagun Gullak Voucher (${voucher.gullakId})`,
+        description: `Includes ₹${Number(voucher.principalAmount || 0).toLocaleString('en-IN')} principal + ₹${Number(voucher.bonusAmount || 0).toLocaleString('en-IN')} special bonus`,
+        discountType: 'flat',
+        value: voucher.totalValue,
+        minOrderValue: 0,
+        maxDiscount: voucher.totalValue,
+        calculatedDiscount,
+        savings: calculatedDiscount,
+        isGullakVoucher: true,
+      },
+      message: `Shagun Gullak voucher savings of ₹${calculatedDiscount.toLocaleString('en-IN')} applied!`,
+    };
+  }
 
   ensureMemorySeed();
 
@@ -245,8 +330,11 @@ export const calculateCouponDiscount = async (rawCode, rawCartTotal) => {
  */
 export const validateCoupon = async (req, res) => {
   try {
-    const { code, cartTotal = 0 } = req.body;
-    const result = await calculateCouponDiscount(code, cartTotal);
+    const { code, cartTotal = 0, cartItems = [] } = req.body;
+    const result = await calculateCouponDiscount(code, cartTotal, {
+      userId: req.user?._id || null,
+      cartItems,
+    });
 
     if (!result.valid) {
       return res.status(400).json({

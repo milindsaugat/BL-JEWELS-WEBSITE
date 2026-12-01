@@ -18,12 +18,14 @@ import {
   Package,
   MapPin,
   LogOut,
-  ArrowRight
+  ArrowRight,
+  Bell
 } from 'lucide-react';
 import { useCartStore } from '../../store/cartStore';
 import { useAuthStore } from '../../store/authStore';
 import { useUIStore } from '../../store/uiStore';
-import { categoryService, rateService, productService, settingService } from '../../services/api';
+import { categoryService, rateService, productService, settingService, gullakService } from '../../services/api';
+import { ShagunGullakLogoIcon } from '../gullak/GullakIcons';
 
 export const Navbar = () => {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -33,6 +35,8 @@ export const Navbar = () => {
   const [dbCategories, setDbCategories] = useState([]);
   const [dbProducts, setDbProducts] = useState([]);
   const [settings, setSettings] = useState(null);
+  const [gullakAlerts, setGullakAlerts] = useState([]);
+  const [bellOpen, setBellOpen] = useState(false);
 
   // Active compact dropdown: 'all' | 'gold' | 'diamond' | 'silver' | 'bridal' | 'necklaces' | 'rings' | ...
   const [activeDropdown, setActiveDropdown] = useState(null);
@@ -79,6 +83,25 @@ export const Navbar = () => {
 
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setGullakAlerts([]);
+      return;
+    }
+    let mounted = true;
+    gullakService
+      .getMyPlans()
+      .then((res) => {
+        if (mounted && Array.isArray(res?.alerts)) {
+          setGullakAlerts(res.alerts);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [isAuthenticated, location.pathname]);
 
   const cartCount = getItemCount();
   const wishlistCount = wishlist?.length || 0;
@@ -519,6 +542,7 @@ export const Navbar = () => {
     { key: 'mangalsutra', label: 'Mangalsutras', path: '/collections/mangalsutra', hasDropdown: isDropdownEnabled('mangalsutra') },
     { label: 'Live Rate', path: '/live-rate', isLiveRate: true },
     { label: 'Bank & QR', path: '/bank-accounts' },
+    { label: 'Shagun Gullak', path: '/shagun-gullak', isGullak: true },
   ];
 
   return (
@@ -589,6 +613,58 @@ export const Navbar = () => {
               <span className="text-[11px] text-stone-600 font-medium">Today's Gold Rate:</span>
               <span className="text-xs font-bold text-[#930303] font-body">{liveGoldPrice}</span>
             </button>
+
+            {/* Shagun Gullak Notification Bell */}
+            {isAuthenticated && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setBellOpen((v) => !v)}
+                  className="p-2 text-stone-700 hover:text-[#930303] transition-colors relative cursor-pointer"
+                  aria-label="Shagun Gullak Notifications"
+                >
+                  <Bell className="w-5 h-5 stroke-[1.75]" />
+                  {gullakAlerts.length > 0 && (
+                    <span className="absolute top-0 right-0 w-4 h-4 rounded-full bg-[#930303] text-white text-[10px] font-bold flex items-center justify-center font-body shadow-xs animate-pulse">
+                      {gullakAlerts.length}
+                    </span>
+                  )}
+                </button>
+                {bellOpen && (
+                  <div className="absolute right-0 top-11 w-80 bg-white rounded-2xl shadow-2xl border border-stone-200 overflow-hidden z-50">
+                    <div className="px-4 py-3 bg-[#FAF7F2] border-b border-stone-200 flex items-center justify-between">
+                      <span className="text-xs font-bold text-stone-900">Shagun Gullak Reminders</span>
+                      <Link
+                        to="/account?tab=gullak"
+                        onClick={() => setBellOpen(false)}
+                        className="text-[11px] font-semibold text-[#930303] hover:underline"
+                      >
+                        My Gullak →
+                      </Link>
+                    </div>
+                    <div className="max-h-64 overflow-y-auto divide-y divide-stone-100">
+                      {gullakAlerts.length === 0 ? (
+                        <div className="p-5 text-center text-xs text-stone-500">
+                          No pending due installments or KYC alerts.
+                        </div>
+                      ) : (
+                        gullakAlerts.map((al, i) => (
+                          <Link
+                            key={i}
+                            to={al.type === 'kyc_pending' ? '/account?tab=gullak' : `/shagun-gullak?pay=${encodeURIComponent(al.gullakId)}`}
+                            onClick={() => setBellOpen(false)}
+                            className="block px-4 py-3 hover:bg-stone-50 transition-colors"
+                          >
+                            <p className="text-[11px] font-mono font-bold text-[#930303]">{al.gullakId}</p>
+                            <p className="text-xs text-stone-700 mt-0.5">{al.message}</p>
+                          </Link>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Wishlist */}
             <Link
@@ -832,6 +908,9 @@ export const Navbar = () => {
                     )}
                     {item.isLiveRate && (
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                    )}
+                    {item.isGullak && (
+                      <ShagunGullakLogoIcon size={15} className="text-[#930303] shrink-0" />
                     )}
                     <span className="whitespace-nowrap">{item.label}</span>
                     
@@ -1128,6 +1207,14 @@ export const Navbar = () => {
                 className="py-2.5 px-3 rounded-xl bg-white border border-stone-200 text-stone-700 font-medium"
               >
                 Bank &amp; QR Details
+              </Link>
+              <Link
+                to="/shagun-gullak"
+                onClick={() => setMobileMenuOpen(false)}
+                className="col-span-2 py-2.5 px-3 rounded-xl bg-[#FAF0ED] border border-[#930303]/25 text-[#930303] font-bold flex items-center justify-center gap-2"
+              >
+                <ShagunGullakLogoIcon size={16} />
+                <span>Shagun Gullak (10+1 Plan)</span>
               </Link>
             </div>
 

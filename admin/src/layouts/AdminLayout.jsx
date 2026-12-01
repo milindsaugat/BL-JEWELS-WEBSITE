@@ -10,9 +10,10 @@ import {
   ChevronDown,
   ShieldCheck,
   Settings,
+  Bell,
 } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
-import { adminBadgeService } from '../services/api';
+import { adminBadgeService, gullakService } from '../services/api';
 import { ADMIN_NAV_GROUPS, findActiveNavMeta, isNavItemActive } from '../lib/navGroups';
 
 export const AdminLayout = () => {
@@ -21,6 +22,8 @@ export const AdminLayout = () => {
   );
   const [mobile, setMobile] = useState(false);
   const [profile, setProfile] = useState(false);
+  const [bellOpen, setBellOpen] = useState(false);
+  const [gullakAlerts, setGullakAlerts] = useState([]);
   const [closedGroups, setClosedGroups] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('bl_sidebar_closed_groups') || '{}');
@@ -32,6 +35,7 @@ export const AdminLayout = () => {
 
   const [badges, setBadges] = useState({
     orders: 0,
+    gullak: 0,
     customers: 0,
     support: 0,
     subscribers: 0,
@@ -42,13 +46,20 @@ export const AdminLayout = () => {
   const { user, logout, isAuthenticated } = useAuthStore();
   const location = useLocation();
   const profileRef = useRef(null);
+  const bellRef = useRef(null);
   const activeMeta = findActiveNavMeta(location.pathname, location.search);
 
   const fetchBadges = async () => {
     try {
-      const data = await adminBadgeService.getBadges();
+      const [data, gullakOverview] = await Promise.all([
+        adminBadgeService.getBadges(),
+        gullakService.getOverview().catch(() => null),
+      ]);
       if (data && typeof data === 'object') {
         setBadges((prev) => ({ ...prev, ...data }));
+      }
+      if (gullakOverview?.notifications) {
+        setGullakAlerts(gullakOverview.notifications);
       }
     } catch {
       // Ignore background badge fetch error
@@ -72,16 +83,19 @@ export const AdminLayout = () => {
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
     setProfile(false);
+    setBellOpen(false);
     setMobile(false);
   }, [location.pathname]);
 
   useEffect(() => {
     const close = (e) => {
       if (!profileRef.current?.contains(e.target)) setProfile(false);
+      if (!bellRef.current?.contains(e.target)) setBellOpen(false);
     };
     const escape = (e) => {
       if (e.key === 'Escape') {
         setProfile(false);
+        setBellOpen(false);
         setMobile(false);
       }
     };
@@ -199,6 +213,10 @@ export const AdminLayout = () => {
                       } else if (badgeKey === 'orders') {
                         badgeStyle = active
                           ? 'bg-white text-[#930303]'
+                          : 'bg-[#930303] text-white shadow-xs';
+                      } else if (badgeKey === 'gullak') {
+                        badgeStyle = active
+                          ? 'bg-amber-200 text-amber-950'
                           : 'bg-[#930303] text-white shadow-xs';
                       } else if (badgeKey === 'customers') {
                         badgeStyle = active
@@ -323,6 +341,78 @@ export const AdminLayout = () => {
           </div>
 
           <div className="flex items-center gap-3">
+            {/* Shagun Gullak Reminder & KYC Notification Bell */}
+            <div ref={bellRef} className="relative">
+              <button
+                type="button"
+                aria-label="Shagun Gullak notifications"
+                aria-expanded={bellOpen}
+                onClick={() => setBellOpen((v) => !v)}
+                className="relative p-2 rounded-xl border border-stone-200 text-stone-600 hover:text-[#930303] hover:bg-[#FAF0ED]/60 transition-colors cursor-pointer"
+                title="Shagun Gullak Payment Reminders & KYC Alerts"
+              >
+                <Bell size={17} />
+                {gullakAlerts.length > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#930303] text-white text-[10px] font-bold flex items-center justify-center shadow-xs animate-pulse">
+                    {gullakAlerts.length > 99 ? '99+' : gullakAlerts.length}
+                  </span>
+                )}
+              </button>
+
+              {bellOpen && (
+                <div className="absolute right-0 top-12 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-stone-200 overflow-hidden z-50">
+                  <div className="px-4 py-3 bg-[#FAF7F2] border-b border-stone-200 flex items-center justify-between">
+                    <div>
+                      <p className="text-xs font-bold text-stone-900">Shagun Gullak Bell Alerts</p>
+                      <p className="text-[10px] text-stone-500">5-day pre-due reminders &amp; 30-day KYC deadlines</p>
+                    </div>
+                    <Link
+                      to="/shagun-gullak?tab=reminders"
+                      onClick={() => setBellOpen(false)}
+                      className="text-[11px] font-semibold text-[#930303] hover:underline"
+                    >
+                      Open Center →
+                    </Link>
+                  </div>
+                  <div className="max-h-72 overflow-y-auto divide-y divide-stone-100">
+                    {gullakAlerts.length === 0 ? (
+                      <div className="p-6 text-center text-xs text-stone-500">
+                        No pending Gullak reminders or KYC alerts right now.
+                      </div>
+                    ) : (
+                      gullakAlerts.slice(0, 12).map((alert) => (
+                        <Link
+                          key={alert.id}
+                          to={`/shagun-gullak?plan=${encodeURIComponent(alert.planId || '')}`}
+                          onClick={() => setBellOpen(false)}
+                          className="block px-4 py-3 hover:bg-stone-50 transition-colors"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[11px] font-bold text-[#930303]">
+                              {alert.gullakId}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase ${
+                                alert.type === 'overdue'
+                                  ? 'bg-red-100 text-red-800'
+                                  : alert.type === 'due_soon'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-blue-100 text-blue-800'
+                              }`}
+                            >
+                              {alert.type.replaceAll('_', ' ')}
+                            </span>
+                          </div>
+                          <p className="text-xs font-semibold text-stone-800 mt-0.5">{alert.subscriberName}</p>
+                          <p className="text-[11px] text-stone-500 mt-0.5">{alert.message}</p>
+                        </Link>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <a
               href={storefront}
               target="_blank"
