@@ -56,9 +56,9 @@
   }
 
   h1, h2, h3, h4, h5, h6, .font-display, .font-heading {
-    font-family: 'Bodoni Moda', Georgia, serif !important;
-    font-weight: 500;
-    letter-spacing: -0.01em;
+    font-family: 'Outfit', 'DM Sans', system-ui, -apple-system, sans-serif !important;
+    font-weight: 600;
+    letter-spacing: -0.02em;
   }
 
   .font-body {
@@ -338,7 +338,7 @@
 
 .bl-editorial-prose > p:first-of-type::first-letter {
   float: left;
-  font-family: 'Bodoni Moda', Georgia, serif;
+  font-family: 'Outfit', 'DM Sans', system-ui, sans-serif;
   font-size: 3.35rem;
   line-height: 0.86;
   font-weight: 500;
@@ -442,7 +442,7 @@
   border-left: 3px solid #D4AF66;
   background-color: #F8F2EC;
   border-radius: 0 12px 12px 0;
-  font-family: 'Bodoni Moda', Georgia, serif;
+  font-family: 'Outfit', 'DM Sans', system-ui, sans-serif;
   font-style: italic;
   font-size: clamp(18px, 2vw, 22px);
   line-height: 1.55;
@@ -582,7 +582,7 @@
 
 /* ─── Legal Content Styling ─── */
 .legal-content-body h2 {
-  font-family: 'Bodoni Moda', Georgia, serif;
+  font-family: 'Outfit', 'DM Sans', system-ui, sans-serif;
   font-size: 1.4rem;
   font-weight: 700;
   color: #930303;
@@ -593,7 +593,7 @@
 }
 
 .legal-content-body h3 {
-  font-family: 'Bodoni Moda', Georgia, serif;
+  font-family: 'Outfit', 'DM Sans', system-ui, sans-serif;
   font-size: 1.15rem;
   font-weight: 600;
   color: #1C1410;
@@ -645,3 +645,35 @@
   color: #930303;
 }
 
+
+/* Shagun Gullak header icon: pauses 3s, then shakes cleanly */
+@keyframes gullak-shake-3s {
+  0%, 82%, 100% {
+    transform: rotate(0deg) scale(1);
+  }
+  85% {
+    transform: rotate(-14deg) scale(1.06);
+  }
+  88% {
+    transform: rotate(14deg) scale(1.08);
+  }
+  91% {
+    transform: rotate(-11deg) scale(1.06);
+  }
+  94% {
+    transform: rotate(10deg) scale(1.04);
+  }
+  97% {
+    transform: rotate(-5deg) scale(1.02);
+  }
+}
+
+.animate-gullak-shake-3s {
+  display: inline-block;
+  transform-origin: center bottom;
+  animation: gullak-shake-3s 3.6s ease-in-out infinite;
+}
+
+.animate-gullak-shake-3s:hover {
+  animation-play-state: paused;
+}

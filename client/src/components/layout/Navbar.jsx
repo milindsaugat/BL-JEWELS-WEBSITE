@@ -666,6 +666,16 @@ export const Navbar = () => {
               </div>
             )}
 
+            {/* Shagun Gullak 10+1 Icon (Shakes every 3 seconds) */}
+            <Link
+              to="/shagun-gullak"
+              className="p-2 text-[#930303] hover:text-[#7A0303] transition-colors relative group"
+              aria-label="Shagun Gullak 10+1 Monthly Plan"
+              title="Shagun Gullak (10+1 Monthly Plan)"
+            >
+              <ShagunGullakLogoIcon size={22} className="animate-gullak-shake-3s" />
+            </Link>
+
             {/* Wishlist */}
             <Link
               to={isAuthenticated ? '/account?tab=wishlist' : '/wishlist'}

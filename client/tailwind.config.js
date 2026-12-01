@@ -38,12 +38,13 @@ export default {
         royalCrimson: '#930303',
       },
       fontFamily: {
+        outfit:    ['"Outfit"', 'system-ui', 'sans-serif'],
         cormorant: ['"Cormorant Garamond"', 'Georgia', 'serif'],
-        display: ['"Cormorant Garamond"', '"Bodoni Moda"', 'Georgia', 'serif'],
-        heading: ['"Cormorant Garamond"', '"Bodoni Moda"', 'Georgia', 'serif'],
-        body:    ['"DM Sans"', 'system-ui', 'sans-serif'],
-        accent:  ['Cinzel', 'serif'],
-        script:  ['"Alex Brush"', '"Great Vibes"', 'cursive'],
+        display:   ['"Outfit"', '"DM Sans"', 'system-ui', 'sans-serif'],
+        heading:   ['"Outfit"', '"DM Sans"', 'system-ui', 'sans-serif'],
+        body:      ['"DM Sans"', 'system-ui', 'sans-serif'],
+        accent:    ['Cinzel', 'serif'],
+        script:    ['"Alex Brush"', '"Great Vibes"', 'cursive'],
       },
       letterSpacing: {
         cinzel:  '0.08em',
