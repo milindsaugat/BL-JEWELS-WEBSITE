@@ -5,6 +5,8 @@ import {
   lookupGullakById,
   initInstallmentPayment,
   verifyInstallmentPayment,
+  sendGullakEmailOtp,
+  verifyGullakEmailOtp,
   initEnrollmentPayment,
   enrollGullakPlan,
   getMyGullakPlans,
@@ -42,9 +44,11 @@ router.post('/pay/init', optionalAuth, initInstallmentPayment);
 router.post('/pay/verify', optionalAuth, verifyInstallmentPayment);
 router.get('/cron/tick', triggerGullakCronSweep);
 
-// Customer Dashboard endpoints
-router.post('/enroll/init-payment', protect, initEnrollmentPayment);
-router.post('/enroll', protect, enrollGullakPlan);
+// Customer & Guest Email-OTP Enrollment endpoints (No mobile OTP required)
+router.post('/enroll/send-email-otp', lookupLimiter, sendGullakEmailOtp);
+router.post('/enroll/verify-email-otp', lookupLimiter, verifyGullakEmailOtp);
+router.post('/enroll/init-payment', optionalAuth, initEnrollmentPayment);
+router.post('/enroll', optionalAuth, enrollGullakPlan);
 router.get('/my', protect, getMyGullakPlans);
 router.post('/my/:id/kyc', protect, submitGullakKyc);
 router.post('/my/:id/redeem-early', protect, redeemEarlyGullak);

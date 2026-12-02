@@ -17,12 +17,18 @@ const fileFilter = (req, file, cb) => {
     'video/quicktime',
     'video/x-matroska',
     'video/avi',
+    'application/pdf',
   ];
 
-  if (allowedMimeTypes.includes(file.mimetype) || file.mimetype.startsWith('video/') || file.mimetype.startsWith('image/')) {
+  if (
+    allowedMimeTypes.includes(file.mimetype) ||
+    file.mimetype.startsWith('video/') ||
+    file.mimetype.startsWith('image/') ||
+    file.mimetype === 'application/pdf'
+  ) {
     cb(null, true);
   } else {
-    cb(new Error(`Unsupported file type: ${file.mimetype}. Only images (JPEG, PNG, WEBP) and videos (MP4, WEBM, MOV) are allowed.`), false);
+    cb(new Error(`Unsupported file type: ${file.mimetype}. Only images (JPEG, PNG, WEBP) and PDF documents are allowed.`), false);
   }
 };
 

@@ -528,7 +528,15 @@ export const Navbar = () => {
     return true;
   };
 
-  // Nav Items definition with live dynamic dropdown toggles
+  const isNavVisible = (key) => {
+    if (!key) return true;
+    if (settings?.navbarVisibility && typeof settings.navbarVisibility[key] === 'boolean') {
+      return settings.navbarVisibility[key];
+    }
+    return true;
+  };
+
+  // Nav Items definition with live dynamic dropdown toggles & visibility filters
   const navItems = [
     { key: 'all', label: 'All Collections', path: '/collections', hasDropdown: isDropdownEnabled('all') },
     { key: 'gold', label: 'Gold', path: '/collections?metal=gold', hasDropdown: isDropdownEnabled('gold'), isMetal: true },
@@ -540,10 +548,10 @@ export const Navbar = () => {
     { key: 'earrings', label: 'Earrings', path: '/collections/earrings', hasDropdown: isDropdownEnabled('earrings') },
     { key: 'bangles-bracelets', label: 'Bangles & Kadas', path: '/collections/bangles-bracelets', hasDropdown: isDropdownEnabled('bangles-bracelets') },
     { key: 'mangalsutra', label: 'Mangalsutras', path: '/collections/mangalsutra', hasDropdown: isDropdownEnabled('mangalsutra') },
-    { label: 'Live Rate', path: '/live-rate', isLiveRate: true },
-    { label: 'Bank & QR', path: '/bank-accounts' },
-    { label: 'Shagun Gullak', path: '/shagun-gullak', isGullak: true },
-  ];
+    { key: 'live-rate', label: 'Live Rate', path: '/live-rate', isLiveRate: true },
+    { key: 'bank-accounts', label: 'Bank & QR', path: '/bank-accounts' },
+    { key: 'shagun-gullak', label: 'Shagun Gullak', path: '/shagun-gullak', isGullak: true },
+  ].filter((item) => isNavVisible(item.key));
 
   return (
     <header
@@ -666,14 +674,14 @@ export const Navbar = () => {
               </div>
             )}
 
-            {/* Shagun Gullak 10+1 Icon (Shakes every 3 seconds) */}
+            {/* Shagun Gullak 10+1 Icon (Shakes every 3 seconds; GULLLAK1 normal, GULLAK on hover) */}
             <Link
               to="/shagun-gullak"
-              className="p-2 text-[#930303] hover:text-[#7A0303] transition-colors relative group"
+              className="p-1.5 transition-colors relative group flex items-center justify-center"
               aria-label="Shagun Gullak 10+1 Monthly Plan"
               title="Shagun Gullak (10+1 Monthly Plan)"
             >
-              <ShagunGullakLogoIcon size={22} className="animate-gullak-shake-3s" />
+              <ShagunGullakLogoIcon size={23} className="animate-gullak-shake-3s" />
             </Link>
 
             {/* Wishlist */}
@@ -876,7 +884,13 @@ export const Navbar = () => {
         onMouseLeave={handleMouseLeave}
       >
         <div className="w-full max-w-[1720px] mx-auto px-2 sm:px-4 lg:px-6 xl:px-8 overflow-x-auto no-scrollbar">
-          <ul className="flex items-center justify-between min-w-max gap-1 lg:gap-1.5 xl:gap-2.5 2xl:gap-3.5 py-2 text-[10.5px] lg:text-[11px] xl:text-[11.5px] 2xl:text-xs font-body font-medium whitespace-nowrap w-full">
+          <ul
+            className={`flex items-center ${
+              navItems.length <= 8
+                ? 'justify-center gap-4 lg:gap-6 xl:gap-8 2xl:gap-10'
+                : 'justify-between gap-1 lg:gap-1.5 xl:gap-2.5 2xl:gap-3.5'
+            } min-w-max py-2 text-[10.5px] lg:text-[11px] xl:text-[11.5px] 2xl:text-xs font-body font-medium whitespace-nowrap w-full`}
+          >
             {navItems.map((item) => {
               const isDropdown = Boolean(item.hasDropdown);
               const isDropdownOpen = activeDropdown === item.key;
@@ -1185,47 +1199,57 @@ export const Navbar = () => {
 
             {/* Quick Links */}
             <div className="pt-2 grid grid-cols-2 gap-2">
-              <Link
-                to="/collections/bridal-heritage"
-                onClick={() => setMobileMenuOpen(false)}
-                className="py-2.5 px-3 rounded-xl bg-[#FAF7F2] border border-stone-200 text-[#930303] font-bold flex items-center gap-1.5"
-              >
-                <Crown className="w-3.5 h-3.5 text-[#C9A44A]" />
-                <span>Bridal Heritage</span>
-              </Link>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  openLiveRate();
-                }}
-                className="py-2.5 px-3 rounded-xl bg-[#FAF7F2] border border-stone-200 text-stone-800 font-semibold flex items-center gap-1.5 cursor-pointer"
-              >
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span>Live Gold Rate</span>
-              </button>
-              <Link
-                to="/collections"
-                onClick={() => setMobileMenuOpen(false)}
-                className="py-2.5 px-3 rounded-xl bg-white border border-stone-200 text-stone-700 font-medium"
-              >
-                All Collections
-              </Link>
-              <Link
-                to="/bank-accounts"
-                onClick={() => setMobileMenuOpen(false)}
-                className="py-2.5 px-3 rounded-xl bg-white border border-stone-200 text-stone-700 font-medium"
-              >
-                Bank &amp; QR Details
-              </Link>
-              <Link
-                to="/shagun-gullak"
-                onClick={() => setMobileMenuOpen(false)}
-                className="col-span-2 py-2.5 px-3 rounded-xl bg-[#FAF0ED] border border-[#930303]/25 text-[#930303] font-bold flex items-center justify-center gap-2"
-              >
-                <ShagunGullakLogoIcon size={16} />
-                <span>Shagun Gullak (10+1 Plan)</span>
-              </Link>
+              {isNavVisible('bridal') && (
+                <Link
+                  to="/collections/bridal-heritage"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="py-2.5 px-3 rounded-xl bg-[#FAF7F2] border border-stone-200 text-[#930303] font-bold flex items-center gap-1.5"
+                >
+                  <Crown className="w-3.5 h-3.5 text-[#C9A44A]" />
+                  <span>Bridal Heritage</span>
+                </Link>
+              )}
+              {isNavVisible('live-rate') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    openLiveRate();
+                  }}
+                  className="py-2.5 px-3 rounded-xl bg-[#FAF7F2] border border-stone-200 text-stone-800 font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span>Live Gold Rate</span>
+                </button>
+              )}
+              {isNavVisible('all') && (
+                <Link
+                  to="/collections"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="py-2.5 px-3 rounded-xl bg-white border border-stone-200 text-stone-700 font-medium"
+                >
+                  All Collections
+                </Link>
+              )}
+              {isNavVisible('bank-accounts') && (
+                <Link
+                  to="/bank-accounts"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="py-2.5 px-3 rounded-xl bg-white border border-stone-200 text-stone-700 font-medium"
+                >
+                  Bank &amp; QR Details
+                </Link>
+              )}
+              {isNavVisible('shagun-gullak') && (
+                <Link
+                  to="/shagun-gullak"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="col-span-2 py-2.5 px-3 rounded-xl bg-[#FAF0ED] border border-[#930303]/25 text-[#930303] font-bold flex items-center justify-center gap-2"
+                >
+                  <ShagunGullakLogoIcon size={16} />
+                  <span>Shagun Gullak (10+1 Plan)</span>
+                </Link>
+              )}
             </div>
 
           </div>

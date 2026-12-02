@@ -44,6 +44,22 @@ const DEFAULT_SHIPPING_SETTINGS = {
   freeShippingThreshold: 5000,
 };
 
+const DEFAULT_NAVBAR_VISIBILITY = {
+  all: true,
+  gold: true,
+  diamond: true,
+  silver: true,
+  bridal: true,
+  necklaces: true,
+  rings: true,
+  earrings: true,
+  'bangles-bracelets': true,
+  mangalsutra: true,
+  'live-rate': true,
+  'bank-accounts': true,
+  'shagun-gullak': true,
+};
+
 const DEFAULT_SEO = {
   defaultMetaTitle: 'BL Jewels | Purity with Auspiciousness — 22K BIS 916 Fine Jewellery',
   defaultMetaDescription:
@@ -177,6 +193,10 @@ export const getSettings = async (req, res) => {
           settings.shippingSettings = DEFAULT_SHIPPING_SETTINGS;
           changed = true;
         }
+        if (!settings.navbarVisibility) {
+          settings.navbarVisibility = DEFAULT_NAVBAR_VISIBILITY;
+          changed = true;
+        }
         if (!settings.seo || !settings.seo.pages?.home?.metaTitle || !settings.seo.defaultMetaKeywords?.length) {
           const curSeo = settings.seo?.toObject?.() || {};
           settings.seo = mergeSeoDefaults(curSeo);
@@ -198,6 +218,7 @@ export const getSettings = async (req, res) => {
         announcementBar: DEFAULT_ANNOUNCEMENT_BAR,
         festiveSaleBanner: DEFAULT_FESTIVE_BANNER,
         bankAccounts: DEFAULT_BANK_ACCOUNTS,
+        navbarVisibility: DEFAULT_NAVBAR_VISIBILITY,
         seo: DEFAULT_SEO,
         announcements: DEFAULT_ANNOUNCEMENT_BAR.marqueeItems,
         contact: { phone: '074549 86610' },

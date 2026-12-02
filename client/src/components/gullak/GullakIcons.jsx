@@ -5,44 +5,28 @@ import React from 'react';
  * Designed with zero background box fill so they float crisply on ivory, white, or crimson surfaces.
  */
 
+/**
+ * Official BL Jewels Shagun Gullak Icon using client PNG assets:
+ * - Normal state: /images/gullak-normal.png (GULLLAK1.png)
+ * - Hover state:  /images/gullak-hover.png  (GULLAK.png)
+ */
 export const ShagunGullakLogoIcon = ({ size = 24, className = '' }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 32 32"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    className={className}
+  <span
+    style={{ width: size, height: size }}
+    className={`gullak-swap-icon relative inline-flex items-center justify-center shrink-0 select-none ${className}`}
     aria-hidden="true"
   >
-    {/* Falling Shagun Gold Coin */}
-    <circle cx="16" cy="5.5" r="3" stroke="#C9A44A" strokeWidth="1.9" />
-    <path d="M16 4.2V6.8" stroke="#C9A44A" strokeWidth="1.6" strokeLinecap="round" />
-    {/* Ornate Collar Rim */}
-    <path
-      d="M11 10.8H21C21 12.2 19.3 13 16 13C12.7 13 11 12.2 11 10.8Z"
-      stroke="currentColor"
-      strokeWidth="1.9"
-      strokeLinejoin="round"
+    <img
+      src="/images/gullak-normal.png?v=2"
+      alt="Shagun Gullak"
+      className="gullak-img-normal w-full h-full object-contain"
     />
-    <path d="M13.5 10.8H18.5" stroke="#C9A44A" strokeWidth="1.7" strokeLinecap="round" />
-    {/* Traditional Matka Gullak Body */}
-    <path
-      d="M11.8 13C8 14.7 6 18 6 21.5C6 25.8 10 28.5 16 28.5C22 28.5 26 25.8 26 21.5C26 18 24 14.7 20.2 13"
-      stroke="currentColor"
-      strokeWidth="1.9"
-      strokeLinecap="round"
-      strokeLinejoin="round"
+    <img
+      src="/images/gullak-hover.png?v=2"
+      alt=""
+      className="gullak-img-hover w-full h-full object-contain absolute inset-0"
     />
-    {/* Auspicious Garland Motif */}
-    <path
-      d="M9.5 19.8C11.4 21.6 13.6 22.5 16 22.5C18.4 22.5 20.6 21.6 22.5 19.8"
-      stroke="#C9A44A"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-    />
-    <circle cx="16" cy="24.8" r="1.1" fill="#C9A44A" />
-  </svg>
+  </span>
 );
 
 export const MonthlyCalendarIcon = ({ size = 28, className = '' }) => (

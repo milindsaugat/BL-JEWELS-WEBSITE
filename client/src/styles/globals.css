@@ -677,3 +677,23 @@
 .animate-gullak-shake-3s:hover {
   animation-play-state: paused;
 }
+
+.gullak-swap-icon .gullak-img-normal {
+  opacity: 1;
+  transition: opacity 0.15s ease;
+}
+
+.gullak-swap-icon .gullak-img-hover {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.gullak-swap-icon:hover .gullak-img-normal,
+.group:hover .gullak-swap-icon .gullak-img-normal {
+  opacity: 0;
+}
+
+.gullak-swap-icon:hover .gullak-img-hover,
+.group:hover .gullak-swap-icon .gullak-img-hover {
+  opacity: 1;
+}

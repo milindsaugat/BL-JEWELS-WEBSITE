@@ -171,11 +171,17 @@ export function recalculateGullakLedger(plan, config = {}) {
   let missedCount = 0;
   let totalPrincipalPaid = 0;
 
+  const isAwaitingKyc = ['pending_kyc_verification', 'kyc_rejected'].includes(plan.status);
+
   for (const inst of plan.installments) {
     if (inst.status === 'paid' || inst.status === 'late_paid') {
       paidCount += 1;
       totalPrincipalPaid += Number(inst.amountPaid || 0);
       if (inst.isLate) lateCount += 1;
+    } else if (isAwaitingKyc) {
+      inst.status = 'upcoming';
+    } else if (plan.status === 'awaiting_first_payment' && inst.monthNumber === 1) {
+      inst.status = 'due';
     } else {
       const dueWithGrace = new Date(inst.dueDate.getTime() + graceDays * 24 * 60 * 60 * 1000);
       const reminderStart = new Date(inst.dueDate.getTime() - reminderDaysBefore * 24 * 60 * 60 * 1000);

@@ -399,10 +399,6 @@ export const CheckoutPage = () => {
                     Insured Delivery Address
                   </h2>
                 </div>
-                <span className="text-xs text-emerald-700 font-medium font-body flex items-center gap-1">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  Blue Dart Express
-                </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-body">

@@ -74,7 +74,7 @@ const FooterTrustStrip = () => {
   ];
 
   return (
-    <div className="bg-[#F8F2EC] border-b border-[#E9DED2]">
+    <div className="bg-white border-t border-b border-[#E5D7C6]">
       <div className="max-w-[1440px] mx-auto px-10 sm:px-12">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 py-6">
           {/* Three icon-based trust items */}
@@ -112,38 +112,38 @@ const FooterTrustStrip = () => {
 // ─── Brand Column ─────────────────────────────────────────────────────────────
 const FooterBrand = ({ settings }) => (
   <div className="flex flex-col gap-4">
-    {/* Logo – natural on background, no white pill */}
-    <Link to="/" aria-label="BL Jewels Home">
+    {/* Logo – crisp ivory badge so crimson emblem stays sharp on #940303 */}
+    <Link to="/" aria-label="BL Jewels Home" className="inline-flex self-start bg-[#FAF7F2] px-3.5 py-2 rounded-xl shadow-xs">
       <img
         src="/images/bl-jewels-logo.png"
         alt={settings?.brandName || 'BL Jewels'}
         loading="lazy"
-        className="h-11 w-auto object-contain"
-        style={{ maxWidth: '185px' }}
+        className="h-10 w-auto object-contain"
+        style={{ maxWidth: '175px' }}
       />
     </Link>
 
     {/* Tagline */}
-    <p className="font-accent text-[11px] tracking-[0.22em] text-[#C9A13B] uppercase">
+    <p className="font-accent text-[11px] tracking-[0.22em] text-[#F3D999] font-semibold uppercase">
       {settings?.tagline || 'Purity With Auspiciousness'}
     </p>
 
     {/* Display heading */}
-    <h2 className="font-display text-[26px] leading-[1.3] text-[#292321]">
+    <h2 className="font-display text-[26px] leading-[1.3] text-white">
       Made for your<br />beautiful moments.
     </h2>
 
     {/* Description */}
-    <p className="text-[14px] text-[#756B65] font-body leading-[1.7] max-w-[270px]">
+    <p className="text-[14px] text-white/85 font-body leading-[1.7] max-w-[270px]">
       Discover timeless jewellery crafted with purity, elegance and tradition. Celebrate every special moment with {settings?.brandName || 'BL Jewels'}.
     </p>
 
     {/* CTA */}
     <Link
       to="/collections"
-      className="inline-flex items-center gap-1.5 text-[14px] font-semibold font-body text-[#940303] hover:text-[#780303] group transition-colors duration-200 self-start mt-1"
+      className="inline-flex items-center gap-1.5 text-[14px] font-semibold font-body text-[#F3D999] hover:text-white group transition-colors duration-200 self-start mt-1"
     >
-      <span className="border-b border-[#940303]/40 group-hover:border-[#780303]/60 pb-px transition-colors duration-200">
+      <span className="border-b border-[#F3D999]/50 group-hover:border-white/70 pb-px transition-colors duration-200">
         Explore Our Collection
       </span>
       <ArrowRight size={14} className="transition-transform duration-200 group-hover:translate-x-0.5" />
@@ -164,10 +164,10 @@ const FooterNavColumn = ({ title, links }) => {
         className="w-full flex items-center justify-between mb-4 lg:pointer-events-none lg:cursor-default"
         aria-expanded={open}
       >
-        <h3 className="font-accent text-[11px] tracking-[0.20em] uppercase font-semibold text-[#292321]">
+        <h3 className="font-accent text-[11px] tracking-[0.20em] uppercase font-semibold text-[#F3D999]">
           {title}
         </h3>
-        <span className="lg:hidden text-[#756B65]">
+        <span className="lg:hidden text-white/80">
           {open ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
         </span>
       </button>
@@ -178,10 +178,10 @@ const FooterNavColumn = ({ title, links }) => {
           <li key={path}>
             <Link
               to={path}
-              className="relative text-[14px] text-[#756B65] font-body hover:text-[#940303] transition-colors duration-200 group/l inline-block"
+              className="relative text-[14px] text-white/85 font-body hover:text-[#F3D999] transition-colors duration-200 group/l inline-block"
             >
               {label}
-              <span className="absolute -bottom-px left-0 w-0 group-hover/l:w-full h-px bg-[#940303]/40 transition-all duration-200" />
+              <span className="absolute -bottom-px left-0 w-0 group-hover/l:w-full h-px bg-[#F3D999]/70 transition-all duration-200" />
             </Link>
           </li>
         ))}
@@ -202,28 +202,28 @@ const FooterShowroom = ({ settings }) => {
 
   return (
     <div className="flex flex-col">
-      <h3 className="font-accent text-[11px] tracking-[0.20em] uppercase font-semibold text-[#292321] mb-3">
+      <h3 className="font-accent text-[11px] tracking-[0.20em] uppercase font-semibold text-[#F3D999] mb-3">
         Visit Our Showroom
       </h3>
 
       {/* Address block */}
       <div className="flex gap-2.5 mb-2.5">
-        <MapPin size={16} className="text-[#C9A13B] shrink-0 mt-[3px]" strokeWidth={1.6} />
-        <p className="text-[13px] text-[#756B65] font-body leading-[1.65] whitespace-pre-line">
+        <MapPin size={16} className="text-[#F3D999] shrink-0 mt-[3px]" strokeWidth={1.6} />
+        <p className="text-[13px] text-white/85 font-body leading-[1.65] whitespace-pre-line">
           {address}
         </p>
       </div>
 
       {/* Showroom Timing if available */}
       {settings?.contact?.showroomTiming && (
-        <p className="text-[11.5px] text-[#930303] font-semibold mb-2.5 flex items-center gap-1.5">
+        <p className="text-[11.5px] text-[#F3D999] font-semibold mb-2.5 flex items-center gap-1.5">
           <span>🕒</span>
           <span>{settings.contact.showroomTiming}</span>
         </p>
       )}
 
       {/* ── LIVE INTERACTIVE GOOGLE MAP EMBED (Replaces button with actual map) ── */}
-      <div className="w-full my-2 rounded-xl overflow-hidden border border-[#E9DED2] bg-[#FAF7F2] shadow-xs relative group">
+      <div className="w-full my-2 rounded-xl overflow-hidden border border-white/25 bg-white shadow-sm relative group">
         <iframe
           title="BL Jewels Showroom Google Map Location"
           src={`https://maps.google.com/maps?q=${mapQuery}&t=&z=15&ie=UTF8&iwloc=&output=embed`}
@@ -249,18 +249,18 @@ const FooterShowroom = ({ settings }) => {
       </div>
 
       {/* Phone & Direct Contact */}
-      <div className="mt-2.5 pt-2 border-t border-[#E9DED2]/80 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+      <div className="mt-2.5 pt-2 border-t border-white/20 flex flex-wrap items-center justify-between gap-2 text-[13px]">
         <a
           href={`tel:${cleanPhone || '07454986610'}`}
-          className="flex items-center gap-2 text-[#756B65] hover:text-[#940303] font-body transition-colors duration-200 group/p"
+          className="flex items-center gap-2 text-white/90 hover:text-[#F3D999] font-body transition-colors duration-200 group/p"
         >
-          <Phone size={15} className="text-[#C9A13B] shrink-0 group-hover/p:text-[#940303] transition-colors duration-200" strokeWidth={1.6} />
+          <Phone size={15} className="text-[#F3D999] shrink-0 group-hover/p:text-white transition-colors duration-200" strokeWidth={1.6} />
           <span>{phone}</span>
         </a>
 
         <Link
           to="/contact"
-          className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#940303] hover:text-[#780303] transition-colors"
+          className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#F3D999] hover:text-white transition-colors"
         >
           <span>Inquire</span>
           <ArrowRight size={12} />
@@ -307,16 +307,16 @@ const FooterNewsletter = () => {
   };
 
   return (
-    <div className="border-t border-[#E9DED2] pt-8 pb-2">
+    <div className="border-t border-white/15 bg-[#7D0202]/70 pt-8 pb-4">
       <div className="max-w-[1440px] mx-auto px-10 sm:px-12">
         <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-5">
 
           {/* Heading + description */}
           <div className="max-w-sm">
-            <h3 className="font-display text-[20px] text-[#292321] leading-snug mb-1">
+            <h3 className="font-display text-[20px] text-white leading-snug mb-1">
               Stay Connected With BL Jewels
             </h3>
-            <p className="text-[14px] text-[#756B65] font-body leading-relaxed">
+            <p className="text-[14px] text-white/80 font-body leading-relaxed">
               Discover new collections, exclusive launches and timeless inspirations.
             </p>
           </div>
@@ -325,7 +325,7 @@ const FooterNewsletter = () => {
           <form onSubmit={handleSubmit} className="flex gap-2.5 w-full lg:w-auto lg:min-w-[400px]" noValidate>
             <label htmlFor="nl-email" className="sr-only">Email address</label>
             <div className="relative flex-1">
-              <Mail size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#C9A13B]" strokeWidth={1.5} />
+              <Mail size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#940303]" strokeWidth={1.5} />
               <input
                 id="nl-email"
                 type="email"
@@ -333,14 +333,14 @@ const FooterNewsletter = () => {
                 onChange={e => setEmail(e.target.value)}
                 disabled={busy}
                 placeholder="Your email address"
-                className="w-full h-[44px] pl-9 pr-3 border border-[#E9DED2] rounded-[7px] text-[14px] text-[#292321] font-body placeholder-[#B0A49C] bg-white focus:outline-none focus:border-[#C9A13B] transition-colors duration-200 disabled:opacity-60"
+                className="w-full h-[44px] pl-9 pr-3 border border-white/30 rounded-[7px] text-[14px] text-[#1C1410] font-body placeholder-[#8C7F77] bg-white focus:outline-none focus:border-[#F3D999] transition-colors duration-200 disabled:opacity-60"
                 aria-describedby="nl-status"
               />
             </div>
             <button
               type="submit"
               disabled={busy}
-              className="h-[44px] px-6 bg-[#940303] hover:bg-[#780303] text-white rounded-[7px] text-[14px] font-semibold font-body transition-colors duration-200 cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-60"
+              className="h-[44px] px-6 bg-[#E5C16C] hover:bg-[#F3D999] text-[#4E0202] rounded-[7px] text-[14px] font-bold font-body transition-colors duration-200 cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-60 shadow-xs"
             >
               {busy ? 'Joining...' : 'Subscribe'}
             </button>
@@ -350,10 +350,10 @@ const FooterNewsletter = () => {
         {/* Inline status */}
         <div id="nl-status" className="mt-2 h-5" aria-live="polite">
           {status.type === 'success' && (
-            <p className="text-[13px] text-emerald-600 font-body">{status.text}</p>
+            <p className="text-[13px] text-emerald-200 font-body font-medium">{status.text}</p>
           )}
           {status.type === 'error' && (
-            <p className="text-[13px] text-red-600 font-body">{status.text}</p>
+            <p className="text-[13px] text-[#F3D999] font-body font-medium">{status.text}</p>
           )}
         </div>
       </div>
@@ -370,31 +370,31 @@ const FooterBottomBar = ({ legalPages = [], settings }) => {
   ];
 
   return (
-    <div className="border-t border-[#E9DED2] bg-[#FFFCF8]">
+    <div className="border-t border-white/15 bg-[#6E0202] text-white/90">
       <div className="max-w-[1440px] mx-auto px-6 sm:px-10 lg:px-12">
         <div className="flex flex-col md:flex-row items-center justify-between gap-4 py-5">
 
           {/* Copyright & Brand signature */}
           <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3.5 order-3 md:order-1 text-center sm:text-left">
-            <p className="text-[12.5px] text-[#756B65] font-body">
+            <p className="text-[12.5px] text-white/85 font-body">
               © {new Date().getFullYear()} {settings?.brandName || 'BL Jewels'}. All rights reserved.
             </p>
-            <span className="hidden sm:inline text-stone-300">·</span>
-            <p className="font-accent text-[10px] tracking-[0.24em] uppercase text-[#C9A13B]">
+            <span className="hidden sm:inline text-white/35">·</span>
+            <p className="font-accent text-[10px] tracking-[0.24em] uppercase text-[#F3D999]">
               {settings?.tagline || 'Purity With Auspiciousness'}
             </p>
           </div>
 
           {/* Dynamic Legal & Compliance Links (Auto-updated from CMS) */}
-          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[12px] text-[#756B65] order-2 font-body font-medium">
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[12px] text-white/85 order-2 font-body font-medium">
             {legalPages.map((p) => (
               <Link
                 key={p.slug}
                 to={`/page/${p.slug}`}
-                className="hover:text-[#940303] transition-colors relative group py-0.5"
+                className="hover:text-[#F3D999] transition-colors relative group py-0.5"
               >
                 <span>{p.title}</span>
-                <span className="absolute -bottom-px left-0 w-0 group-hover:w-full h-px bg-[#940303]/40 transition-all duration-200" />
+                <span className="absolute -bottom-px left-0 w-0 group-hover:w-full h-px bg-[#F3D999]/70 transition-all duration-200" />
               </Link>
             ))}
           </div>
@@ -408,7 +408,7 @@ const FooterBottomBar = ({ legalPages = [], settings }) => {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={`BL Jewels on ${label}`}
-                className="w-8 h-8 flex items-center justify-center rounded-full border border-[#E9DED2] text-[#756B65] hover:text-[#940303] hover:border-[#940303]/30 transition-all duration-200"
+                className="w-8 h-8 flex items-center justify-center rounded-full border border-white/25 text-white/85 hover:text-[#F3D999] hover:border-[#F3D999]/70 transition-all duration-200"
               >
                 <Icon />
               </a>
@@ -461,7 +461,7 @@ export const Footer = () => {
   ];
 
   return (
-    <footer className="bg-[#FFFCF8] text-[#292321] border-t border-[#E9DED2] font-body print:hidden">
+    <footer className="bg-[#940303] text-white font-body print:hidden">
 
       {/* 1. Trust Strip */}
       <FooterTrustStrip />

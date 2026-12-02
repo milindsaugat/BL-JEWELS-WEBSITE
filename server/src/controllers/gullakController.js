@@ -1,11 +1,16 @@
 import mongoose from 'mongoose';
 import Razorpay from 'razorpay';
 import crypto from 'node:crypto';
+import jwt from 'jsonwebtoken';
 import GullakPlan from '../models/GullakPlan.js';
 import GullakConfig from '../models/GullakConfig.js';
 import GullakVoucher from '../models/GullakVoucher.js';
 import DeletedRecordTrace from '../models/DeletedRecordTrace.js';
+import EmailChallenge from '../models/EmailChallenge.js';
+import User from '../models/User.js';
 import { getDbStatus } from '../config/db.js';
+import { memoryStore } from '../config/memoryStore.js';
+import { generateTokens } from '../utils/generateToken.js';
 import {
   getOrCreateGullakConfig,
   generateUniqueGullakId,
@@ -19,10 +24,43 @@ import {
 } from '../services/gullakEngine.js';
 import { runGullakSweep } from '../services/gullakScheduler.js';
 import {
+  isEmailConfigured,
+  sendAuthOtpEmail,
   sendGullakPaymentReceiptEmail,
   sendGullakReminderEmail,
   sendGullakMaturityVoucherEmail,
+  sendGullakKycSubmittedEmail,
+  sendGullakKycApprovedEmail,
+  sendGullakKycRejectedEmail,
 } from '../services/emailService.js';
+
+const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
+const PINCODE_REGEX = /^\d{6}$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const getJwtSecret = () => process.env.JWT_SECRET || 'bl_jewels_super_secret_jwt_key_2026_dev';
+const makeOtpDigest = (email, otp) =>
+  crypto
+    .createHmac('sha256', getJwtSecret())
+    .update(`${String(email).toLowerCase().trim()}:gullak_enroll:${String(otp).trim()}`)
+    .digest('hex');
+
+const formatSafeUser = (user) => ({
+  id: user._id,
+  _id: user._id,
+  name: user.name,
+  email: user.email,
+  phone: user.phone || '',
+  role: user.role,
+  avatar: user.avatar || '',
+  panNumber: user.panNumber || '',
+  wishlist: user.wishlist || [],
+  addresses: user.addresses || [],
+});
+
+const normalizeAadhaar = (val = '') => String(val || '').replace(/\D/g, '');
+const normalizePan = (val = '') => String(val || '').toUpperCase().replace(/\s+/g, '');
+const normalizePincode = (val = '') => String(val || '').replace(/\D/g, '');
 
 const getRazorpayInstance = () => {
   const key_id = process.env.RAZORPAY_KEY_ID;
@@ -127,6 +165,8 @@ export const lookupGullakById = async (req, res) => {
         _id: plan._id,
         gullakId: plan.gullakId,
         status: plan.status,
+        kycStatus: plan.subscriberDetails?.kycStatus || 'pending',
+        kycRejectionReason: plan.subscriberDetails?.kycRejectionReason || '',
         maskedName: maskName(plan.subscriberDetails?.fullName),
         maskedPhone: maskPhone(plan.subscriberDetails?.phone),
         monthlyAmount: plan.monthlyAmount,
@@ -171,7 +211,19 @@ export const initInstallmentPayment = async (req, res) => {
     if (!plan) {
       return res.status(404).json({ success: false, message: 'Shagun Gullak plan not found.' });
     }
-    if (plan.status !== 'active') {
+    if (plan.status === 'pending_kyc_verification' || (plan.paidCount === 0 && plan.subscriberDetails?.kycStatus !== 'verified')) {
+      return res.status(400).json({
+        success: false,
+        message: 'KYC verification is currently under review (24–48 hours). You will receive an email once KYC is approved to pay your 1st installment.',
+      });
+    }
+    if (plan.status === 'kyc_rejected') {
+      return res.status(400).json({
+        success: false,
+        message: `KYC documents need re-submission (${plan.subscriberDetails?.kycRejectionReason || 'Document mismatch'}). Please re-upload in My Account.`,
+      });
+    }
+    if (!['active', 'awaiting_first_payment'].includes(plan.status)) {
       return res.status(400).json({
         success: false,
         message: `Installments cannot be paid because this plan status is "${plan.status}".`,
@@ -229,7 +281,7 @@ export const initInstallmentPayment = async (req, res) => {
     const locked = await GullakPlan.findOneAndUpdate(
       {
         _id: plan._id,
-        status: 'active',
+        status: { $in: ['active', 'awaiting_first_payment'] },
         $or: [
           { 'paymentLock.lockExpiresAt': null },
           { 'paymentLock.lockExpiresAt': { $lt: now } },
@@ -326,10 +378,11 @@ export const verifyInstallmentPayment = async (req, res) => {
       }
 
       const now = new Date();
+      const wasAwaitingFirstPayment = plan.status === 'awaiting_first_payment';
       const graceEnd = new Date(
         new Date(inst.dueDate).getTime() + Number(plan.gracePeriodDays || config.gracePeriodDays || 0) * 24 * 60 * 60 * 1000
       );
-      const isLate = now > graceEnd;
+      const isLate = wasAwaitingFirstPayment && inst.monthNumber === 1 ? false : now > graceEnd;
 
       inst.status = isLate ? 'late_paid' : 'paid';
       inst.amountPaid = plan.monthlyAmount;
@@ -344,14 +397,18 @@ export const verifyInstallmentPayment = async (req, res) => {
       inst.paidBy = paidBy === 'guest' ? 'guest' : 'self';
       inst.payerName = String(payerName || plan.subscriberDetails?.fullName || '').trim();
 
+      if (wasAwaitingFirstPayment) {
+        plan.status = 'active';
+      }
+
       // Release lock & mark admin notification
       plan.paymentLock = { installmentNumber: null, orderRef: '', lockedAt: null, lockExpiresAt: null };
       plan.adminViewed = false;
       recalculateGullakLedger(plan, config);
 
       plan.auditTrail.push({
-        action: 'INSTALLMENT_PAID',
-        note: `Installment #${inst.monthNumber}/${plan.tenureMonths} paid (₹${plan.monthlyAmount}) via ${inst.paidBy}. Receipt ${inst.receiptNumber}${isLate ? ' [LATE]' : ''}.`,
+        action: wasAwaitingFirstPayment ? 'FIRST_INSTALLMENT_ACTIVATED' : 'INSTALLMENT_PAID',
+        note: `Installment #${inst.monthNumber}/${plan.tenureMonths} paid (₹${plan.monthlyAmount}) via ${inst.paidBy}. Receipt ${inst.receiptNumber}${isLate ? ' [LATE]' : ''}.${wasAwaitingFirstPayment ? ' Plan Activated after KYC!' : ''}`,
         actorRole: inst.paidBy === 'guest' ? 'guest' : 'customer',
         actorName: inst.payerName || 'Subscriber',
       });
@@ -399,8 +456,170 @@ export const verifyInstallmentPayment = async (req, res) => {
 // ═══════════════════════════════════════════════════════════════
 
 /**
+ * POST /api/v1/gullak/enroll/send-email-otp
+ * Sends 6-digit Email OTP for Shagun Gullak registration (no mobile OTP required).
+ */
+export const sendGullakEmailOtp = async (req, res) => {
+  try {
+    const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+    const userName = String(req.body?.name || 'Valued Patron').trim();
+
+    if (!EMAIL_REGEX.test(cleanEmail)) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid Email Address.' });
+    }
+
+    if (getDbStatus()) {
+      const existing = await EmailChallenge.findOne({ email: cleanEmail, purpose: 'gullak_enroll' });
+      if (existing?.sentAt) {
+        const elapsed = Date.now() - new Date(existing.sentAt).getTime();
+        if (elapsed < 45000) {
+          const remaining = Math.ceil((45000 - elapsed) / 1000);
+          return res.status(429).json({
+            success: false,
+            message: `Please wait ${remaining}s before requesting a new Email OTP.`,
+            remainingSeconds: remaining,
+          });
+        }
+      }
+    }
+
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const digest = makeOtpDigest(cleanEmail, otp);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    if (getDbStatus()) {
+      await EmailChallenge.findOneAndUpdate(
+        { email: cleanEmail, purpose: 'gullak_enroll' },
+        {
+          $set: {
+            digest,
+            attempts: 0,
+            sentAt: new Date(),
+            expiresAt,
+            pendingData: { name: userName },
+          },
+        },
+        { upsert: true, new: true }
+      );
+    } else {
+      if (!Array.isArray(memoryStore.challenges)) memoryStore.challenges = [];
+      memoryStore.challenges = memoryStore.challenges.filter(
+        (c) => !(c.email === cleanEmail && c.purpose === 'gullak_enroll')
+      );
+      memoryStore.challenges.push({
+        email: cleanEmail,
+        purpose: 'gullak_enroll',
+        digest,
+        attempts: 0,
+        sentAt: new Date(),
+        expiresAt,
+      });
+    }
+
+    let emailSent = false;
+    if (isEmailConfigured()) {
+      try {
+        await sendAuthOtpEmail({
+          to: cleanEmail,
+          otp,
+          userName,
+          type: 'gullak_enroll',
+        });
+        emailSent = true;
+      } catch (mailErr) {
+        console.warn('sendGullakEmailOtp email dispatch failed:', mailErr.message);
+      }
+    }
+
+    return res.json({
+      success: true,
+      email: cleanEmail,
+      emailSent,
+      message: `6-digit Email OTP sent to ${cleanEmail}. Check your inbox/spam folder.`,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * POST /api/v1/gullak/enroll/verify-email-otp
+ * Verifies 6-digit Email OTP and returns a short-lived signed emailVerificationToken.
+ */
+export const verifyGullakEmailOtp = async (req, res) => {
+  try {
+    const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+    const otp = String(req.body?.otp || '').trim();
+
+    if (!EMAIL_REGEX.test(cleanEmail) || !otp) {
+      return res.status(400).json({ success: false, message: 'Email address and 6-digit OTP are required.' });
+    }
+
+    let challenge = null;
+    if (getDbStatus()) {
+      challenge = await EmailChallenge.findOne({ email: cleanEmail, purpose: 'gullak_enroll' });
+    } else {
+      challenge = (memoryStore.challenges || []).find(
+        (c) => c.email === cleanEmail && c.purpose === 'gullak_enroll'
+      );
+    }
+
+    if (!challenge || !challenge.expiresAt || new Date(challenge.expiresAt) < new Date()) {
+      return res.status(400).json({
+        success: false,
+        message: 'Email OTP expired or not found. Please send a fresh OTP.',
+      });
+    }
+
+    if (Number(challenge.attempts || 0) >= 5) {
+      return res.status(429).json({
+        success: false,
+        message: 'Too many invalid attempts. Please request a new Email OTP.',
+      });
+    }
+
+    if (challenge.digest !== makeOtpDigest(cleanEmail, otp)) {
+      if (getDbStatus()) {
+        await EmailChallenge.updateOne({ _id: challenge._id }, { $inc: { attempts: 1 } });
+      } else {
+        challenge.attempts = Number(challenge.attempts || 0) + 1;
+      }
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid Email OTP. Please check the 6-digit code and try again.',
+      });
+    }
+
+    if (getDbStatus()) {
+      await EmailChallenge.deleteOne({ _id: challenge._id });
+    } else {
+      memoryStore.challenges = (memoryStore.challenges || []).filter(
+        (c) => !(c.email === cleanEmail && c.purpose === 'gullak_enroll')
+      );
+    }
+
+    const emailVerificationToken = jwt.sign(
+      { email: cleanEmail, purpose: 'gullak_enroll' },
+      getJwtSecret(),
+      { expiresIn: '45m' }
+    );
+
+    return res.json({
+      success: true,
+      verifiedEmail: cleanEmail,
+      emailVerificationToken,
+      message: `Email ${cleanEmail} verified successfully!`,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
  * POST /api/v1/gullak/enroll
- * Creates a locked Shagun Gullak 10+1 subscription and verifies 1st installment payment.
+ * Submits Shagun Gullak 10+1 KYC Application (Guest with Email OTP OR Authenticated user).
+ * Automatically links or creates customer account & signs in user seamlessly.
+ * Enters 24–48 hour Admin KYC Verification queue BEFORE 1st installment payment.
  */
 export const enrollGullakPlan = async (req, res) => {
   const session = await mongoose.startSession();
@@ -419,10 +638,7 @@ export const enrollGullakPlan = async (req, res) => {
       dueDayOfMonth,
       subscriberDetails = {},
       nomineeDetails = {},
-      razorpay_order_id,
-      razorpay_payment_id,
-      razorpay_signature,
-      paymentMethod = 'razorpay',
+      emailVerificationToken = '',
     } = req.body;
 
     const monthlyAmount = validateGullakAmount(rawAmount, config);
@@ -442,18 +658,106 @@ export const enrollGullakPlan = async (req, res) => {
     if (computeAgeYears(dob) < 18) {
       return res.status(400).json({ success: false, message: 'Subscriber must be 18 years or older to enroll.' });
     }
-    if (!nomineeDetails?.name || !nomineeDetails?.relationship || !nomineeDetails?.phone) {
+
+    // Verify ownership via authenticated session matching email OR signed Email OTP token (no mobile OTP)
+    const loggedInWithSameEmail =
+      Boolean(req.user?._id) && String(req.user.email || '').toLowerCase() === email;
+
+    if (!loggedInWithSameEmail) {
+      if (!emailVerificationToken) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please verify your Email Address via OTP before submitting your Shagun Gullak KYC.',
+        });
+      }
+      try {
+        const decoded = jwt.verify(emailVerificationToken, getJwtSecret());
+        if (decoded?.purpose !== 'gullak_enroll' || String(decoded?.email || '').toLowerCase() !== email) {
+          return res.status(400).json({
+            success: false,
+            message: 'Email verification mismatch. Please verify your email OTP again.',
+          });
+        }
+      } catch {
+        return res.status(400).json({
+          success: false,
+          message: 'Email verification session expired. Please verify your Email OTP again.',
+        });
+      }
+    }
+
+    // Subscriber Real KYC & Address validation
+    const subAadhaar = normalizeAadhaar(subscriberDetails.aadhaarNumber || subscriberDetails.idProofNumber);
+    const subPan = normalizePan(subscriberDetails.panNumber);
+    const subAadhaarFrontUrl = String(subscriberDetails.aadhaarFrontUrl || subscriberDetails.idProofUrl || '').trim();
+    const subAadhaarBackUrl = String(subscriberDetails.aadhaarBackUrl || '').trim();
+    const subPanCardUrl = String(subscriberDetails.panCardUrl || '').trim();
+    const subAddr = subscriberDetails.address || {};
+    const subAddressLine = String(subAddr.addressLine || '').trim();
+    const subCity = String(subAddr.city || '').trim();
+    const subState = String(subAddr.state || '').trim();
+    const subPincode = normalizePincode(subAddr.pincode);
+
+    if (!/^\d{12}$/.test(subAadhaar)) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid 12-digit Subscriber Aadhaar number.' });
+    }
+    if (!subAadhaarFrontUrl || !subAadhaarBackUrl) {
+      return res.status(400).json({ success: false, message: 'Please upload both Aadhaar Front Side and Back Side for Subscriber.' });
+    }
+    if (!PAN_REGEX.test(subPan)) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid 10-character Subscriber PAN number (e.g. ABCDE1234F).' });
+    }
+    if (!subPanCardUrl) {
+      return res.status(400).json({ success: false, message: 'Please upload Subscriber PAN Card document.' });
+    }
+    if (!subAddressLine || !subCity || !subState || !PINCODE_REGEX.test(subPincode)) {
+      return res.status(400).json({ success: false, message: 'Please fill Subscriber full Address, City, State and 6-digit PIN Code.' });
+    }
+
+    // Nominee Full Details + Real KYC & Address validation
+    const nomName = String(nomineeDetails?.name || '').trim();
+    const nomRel = String(nomineeDetails?.relationship || '').trim();
+    const nomPhone = String(nomineeDetails?.phone || '').trim();
+    const nomEmail = String(nomineeDetails?.email || '').trim().toLowerCase();
+    if (!nomName || !nomRel || !nomPhone) {
       return res.status(400).json({ success: false, message: 'Nominee full name, relationship and contact number are required.' });
     }
 
-    // Verify 1st installment payment if paid via Razorpay during enrollment
-    if (paymentMethod === 'razorpay') {
-      if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-        return res.status(400).json({ success: false, message: 'First installment payment verification is required.' });
-      }
-      if (!verifyRzpSignature(razorpay_order_id, razorpay_payment_id, razorpay_signature)) {
-        return res.status(400).json({ success: false, message: 'Payment verification signature invalid.' });
-      }
+    const nomAadhaar = normalizeAadhaar(nomineeDetails.aadhaarNumber || nomineeDetails.idNumber);
+    const nomPan = normalizePan(nomineeDetails.panNumber);
+    const nomAadhaarFrontUrl = String(nomineeDetails.aadhaarFrontUrl || '').trim();
+    const nomAadhaarBackUrl = String(nomineeDetails.aadhaarBackUrl || '').trim();
+    const nomPanCardUrl = String(nomineeDetails.panCardUrl || '').trim();
+    const sameAsSubAddr = Boolean(nomineeDetails.sameAsSubscriberAddress);
+    const rawNomAddr = nomineeDetails.address || {};
+    const nomAddr = sameAsSubAddr
+      ? {
+          addressLine: subAddressLine,
+          city: subCity,
+          state: subState,
+          pincode: subPincode,
+        }
+      : {
+          addressLine: String(rawNomAddr.addressLine || '').trim(),
+          city: String(rawNomAddr.city || '').trim(),
+          state: String(rawNomAddr.state || '').trim(),
+          pincode: normalizePincode(rawNomAddr.pincode),
+        };
+
+    if (!/^\d{12}$/.test(nomAadhaar)) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid 12-digit Nominee Aadhaar number.' });
+    }
+    if (!nomAadhaarFrontUrl || !nomAadhaarBackUrl) {
+      return res.status(400).json({ success: false, message: 'Please upload both Aadhaar Front Side and Back Side for Nominee.' });
+    }
+    if (!PAN_REGEX.test(nomPan)) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid 10-character Nominee PAN number (e.g. ABCDE1234F).' });
+    }
+    if (!nomPanCardUrl) {
+      return res.status(400).json({ success: false, message: 'Please upload Nominee PAN Card document.' });
+    }
+    if (!nomAddr.addressLine || !nomAddr.city || !nomAddr.state || !PINCODE_REGEX.test(nomAddr.pincode)) {
+      return res.status(400).json({ success: false, message: 'Please fill Nominee full Address, City, State and 6-digit PIN Code.' });
     }
 
     const gullakId = await generateUniqueGullakId(fullName, phone);
@@ -464,37 +768,50 @@ export const enrollGullakPlan = async (req, res) => {
       dueDayOfMonth: preferredDueDay,
       tenureMonths: config.tenureMonths || 10,
     });
+    // Month #1 stays upcoming/unpaid until KYC verification completes in 24-48h
+    installments[0].status = 'upcoming';
 
-    const receiptNumber = generateReceiptNumber();
-    installments[0].status = 'paid';
-    installments[0].amountPaid = monthlyAmount;
-    installments[0].paidAt = now;
-    installments[0].isLate = false;
-    installments[0].paymentMethod = paymentMethod;
-    installments[0].razorpayOrderId = razorpay_order_id || '';
-    installments[0].razorpayPaymentId = razorpay_payment_id || '';
-    installments[0].razorpaySignature = razorpay_signature || '';
-    installments[0].transactionId = razorpay_payment_id || `ENROLL-${Date.now()}`;
-    installments[0].receiptNumber = receiptNumber;
-    installments[0].paidBy = 'self';
-    installments[0].payerName = fullName;
-
-    const hasIdProof = Boolean(subscriberDetails.idProofUrl && subscriberDetails.idProofNumber);
     const kycDueDate = new Date(now.getTime() + Number(config.kycGraceDays || 30) * 24 * 60 * 60 * 1000);
+
+    let ownerUser = req.user || null;
+    let issuedSessionTokens = null;
 
     let createdPlan = null;
     await session.withTransaction(async () => {
+      if (!ownerUser || String(ownerUser.email || '').toLowerCase() !== email) {
+        ownerUser = await User.findOne({ email }).session(session);
+        if (!ownerUser) {
+          const autoPassword = crypto.randomBytes(16).toString('hex');
+          const [newCustomer] = await User.create(
+            [
+              {
+                name: fullName,
+                email,
+                phone,
+                password: autoPassword,
+                panNumber: subPan,
+                role: 'customer',
+                adminViewed: false,
+              },
+            ],
+            { session }
+          );
+          ownerUser = newCustomer;
+        }
+      }
+
       const [doc] = await GullakPlan.create(
         [
           {
             gullakId,
-            user: req.user._id,
+            user: ownerUser._id,
             monthlyAmount,
             tenureMonths: config.tenureMonths || 10,
             startDate: now,
             dueDayOfMonth: preferredDueDay,
             maturityDate,
             gracePeriodDays: config.gracePeriodDays || 0,
+            status: 'pending_kyc_verification',
             subscriberDetails: {
               fullName,
               phone,
@@ -502,29 +819,53 @@ export const enrollGullakPlan = async (req, res) => {
               dob: new Date(dob),
               isResidentIndian: true,
               isAbove18: true,
-              panNumber: String(subscriberDetails.panNumber || '').toUpperCase().trim(),
-              idProofType: hasIdProof ? subscriberDetails.idProofType || 'aadhaar' : 'pending',
-              idProofNumber: String(subscriberDetails.idProofNumber || '').trim(),
-              idProofUrl: String(subscriberDetails.idProofUrl || '').trim(),
-              idProofPublicId: String(subscriberDetails.idProofPublicId || '').trim(),
-              kycStatus: hasIdProof ? 'submitted' : 'pending',
-              kycSubmittedAt: hasIdProof ? now : null,
+              panNumber: subPan,
+              panCardUrl: subPanCardUrl,
+              panCardPublicId: String(subscriberDetails.panCardPublicId || '').trim(),
+              aadhaarNumber: subAadhaar,
+              aadhaarFrontUrl: subAadhaarFrontUrl,
+              aadhaarFrontPublicId: String(subscriberDetails.aadhaarFrontPublicId || '').trim(),
+              aadhaarBackUrl: subAadhaarBackUrl,
+              aadhaarBackPublicId: String(subscriberDetails.aadhaarBackPublicId || '').trim(),
+              address: {
+                addressLine: subAddressLine,
+                city: subCity,
+                state: subState,
+                pincode: subPincode,
+              },
+              idProofType: 'aadhaar',
+              idProofNumber: subAadhaar,
+              idProofUrl: subAadhaarFrontUrl,
+              idProofPublicId: String(subscriberDetails.aadhaarFrontPublicId || '').trim(),
+              kycStatus: 'submitted',
+              kycSubmittedAt: now,
               kycDueDate,
             },
             nomineeDetails: {
-              name: String(nomineeDetails.name).trim(),
-              relationship: String(nomineeDetails.relationship).trim(),
-              phone: String(nomineeDetails.phone).trim(),
+              name: nomName,
+              relationship: nomRel,
+              phone: nomPhone,
+              email: nomEmail,
               dob: nomineeDetails.dob ? new Date(nomineeDetails.dob) : null,
-              idNumber: String(nomineeDetails.idNumber || '').trim(),
+              idNumber: nomAadhaar,
+              panNumber: nomPan,
+              panCardUrl: nomPanCardUrl,
+              panCardPublicId: String(nomineeDetails.panCardPublicId || '').trim(),
+              aadhaarNumber: nomAadhaar,
+              aadhaarFrontUrl: nomAadhaarFrontUrl,
+              aadhaarFrontPublicId: String(nomineeDetails.aadhaarFrontPublicId || '').trim(),
+              aadhaarBackUrl: nomAadhaarBackUrl,
+              aadhaarBackPublicId: String(nomineeDetails.aadhaarBackPublicId || '').trim(),
+              sameAsSubscriberAddress: sameAsSubAddr,
+              address: nomAddr,
             },
             detailsLocked: true,
             installments,
             adminViewed: false,
             auditTrail: [
               {
-                action: 'ENROLLED',
-                note: `Shagun Gullak ${gullakId} started (₹${monthlyAmount}/mo). Installment #1 paid (${receiptNumber}).`,
+                action: 'KYC_APPLICATION_SUBMITTED',
+                note: `Shagun Gullak ${gullakId} KYC application submitted (₹${monthlyAmount}/mo). Subscriber & Nominee Aadhaar + PAN documents awaiting 24–48h verification.`,
                 actorRole: 'customer',
                 actorName: fullName,
               },
@@ -539,29 +880,36 @@ export const enrollGullakPlan = async (req, res) => {
       createdPlan = doc;
     });
 
-    const receipt = buildReceiptPayload(createdPlan, createdPlan.installments[0]);
-
-    await sendGullakPaymentReceiptEmail({
+    await sendGullakKycSubmittedEmail({
       to: email,
       subscriberName: fullName,
       gullakId: createdPlan.gullakId,
-      monthNumber: 1,
+      monthlyAmount,
       tenureMonths: createdPlan.tenureMonths,
-      amountPaid: monthlyAmount,
-      totalPrincipalPaid: monthlyAmount,
-      receiptNumber,
-      paymentMethod,
-      transactionId: installments[0].transactionId,
-      paidAt: now,
-      nextDueDate: createdPlan.installments[1]?.dueDate || null,
-      paidBy: 'self',
+      nomineeName: nomName,
+      nomineeRelationship: nomRel,
     }).catch(() => {});
+
+    // Auto-sign in guest/email-verified customer so their User Dashboard works right away
+    if (ownerUser && (!req.user?._id || String(req.user._id) !== String(ownerUser._id))) {
+      issuedSessionTokens = generateTokens(ownerUser._id, ownerUser.role);
+      res.cookie('refreshToken', issuedSessionTokens.refreshToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+      });
+    }
 
     return res.status(201).json({
       success: true,
-      message: `Shagun Gullak enrolled! Your ID is ${createdPlan.gullakId}.`,
+      message: `Application submitted! Your Gullak ID is ${createdPlan.gullakId}. KYC verifies within 24–48 hours and you will receive an email to pay your 1st installment.`,
       plan: createdPlan,
-      receipt,
+      ...(issuedSessionTokens
+        ? {
+            accessToken: issuedSessionTokens.accessToken,
+            user: formatSafeUser(ownerUser),
+          }
+        : {}),
     });
   } catch (error) {
     return res.status(400).json({ success: false, message: error.message });
@@ -625,7 +973,31 @@ export const getMyGullakPlans = async (req, res) => {
 
     for (const plan of plans) {
       recalculateGullakLedger(plan, config);
-      if (plan.status === 'active') {
+      if (plan.status === 'pending_kyc_verification') {
+        alerts.push({
+          type: 'kyc_under_review',
+          gullakId: plan.gullakId,
+          planId: plan._id,
+          message: `${plan.gullakId}: KYC documents submitted — Verification takes 24–48 hours. Payment unlocks via email once verified.`,
+        });
+      } else if (plan.status === 'awaiting_first_payment') {
+        alerts.push({
+          type: 'kyc_verified_pay',
+          gullakId: plan.gullakId,
+          planId: plan._id,
+          monthNumber: 1,
+          amountDue: plan.monthlyAmount,
+          message: `${plan.gullakId}: Your KYC is Verified! Pay your 1st installment (₹${plan.monthlyAmount.toLocaleString('en-IN')}) now to activate your plan.`,
+        });
+      } else if (plan.status === 'kyc_rejected') {
+        alerts.push({
+          type: 'kyc_pending',
+          gullakId: plan.gullakId,
+          planId: plan._id,
+          kycDueDate: plan.subscriberDetails.kycDueDate,
+          message: `${plan.gullakId}: KYC verification needs re-upload (${plan.subscriberDetails?.kycRejectionReason || 'Document mismatch'}).`,
+        });
+      } else if (plan.status === 'active') {
         const nextInst = plan.installments.find((i) => i.status !== 'paid' && i.status !== 'late_paid');
         if (nextInst) {
           const diffMs = new Date(nextInst.dueDate).getTime() - now.getTime();
@@ -665,7 +1037,7 @@ export const getMyGullakPlans = async (req, res) => {
 
 /**
  * POST /api/v1/gullak/my/:id/kyc
- * Allows customer ONLY to submit missing/rejected ID proof within 30 days (personal/nominee remain locked).
+ * Allows customer ONLY to submit/re-upload KYC documents if pending or rejected.
  */
 export const submitGullakKyc = async (req, res) => {
   try {
@@ -676,29 +1048,77 @@ export const submitGullakKyc = async (req, res) => {
       return res.status(400).json({ success: false, message: 'KYC is already verified and locked.' });
     }
 
-    const { idProofType, idProofNumber, idProofUrl, idProofPublicId, panNumber } = req.body;
-    if (!idProofUrl || !idProofNumber) {
-      return res.status(400).json({ success: false, message: 'ID proof number and document upload are required.' });
+    const {
+      idProofType,
+      idProofNumber,
+      idProofUrl,
+      idProofPublicId,
+      panNumber,
+      panCardUrl,
+      panCardPublicId,
+      aadhaarNumber,
+      aadhaarFrontUrl,
+      aadhaarFrontPublicId,
+      aadhaarBackUrl,
+      aadhaarBackPublicId,
+      nomineeDetails: nomDocs,
+    } = req.body;
+
+    const cleanAadhaar = normalizeAadhaar(aadhaarNumber || idProofNumber || plan.subscriberDetails?.aadhaarNumber);
+    const frontUrl = String(aadhaarFrontUrl || idProofUrl || plan.subscriberDetails?.aadhaarFrontUrl || '').trim();
+    const backUrl = String(aadhaarBackUrl || plan.subscriberDetails?.aadhaarBackUrl || '').trim();
+    const cleanPan = normalizePan(panNumber || plan.subscriberDetails?.panNumber);
+    const panUrl = String(panCardUrl || plan.subscriberDetails?.panCardUrl || '').trim();
+
+    if (!frontUrl || !cleanAadhaar) {
+      return res.status(400).json({ success: false, message: 'Aadhaar number and Front document upload are required.' });
     }
 
     plan.subscriberDetails.idProofType = idProofType || 'aadhaar';
-    plan.subscriberDetails.idProofNumber = String(idProofNumber).trim();
-    plan.subscriberDetails.idProofUrl = String(idProofUrl).trim();
-    plan.subscriberDetails.idProofPublicId = String(idProofPublicId || '').trim();
-    if (panNumber) plan.subscriberDetails.panNumber = String(panNumber).toUpperCase().trim();
+    plan.subscriberDetails.idProofNumber = cleanAadhaar;
+    plan.subscriberDetails.idProofUrl = frontUrl;
+    plan.subscriberDetails.idProofPublicId = String(aadhaarFrontPublicId || idProofPublicId || plan.subscriberDetails?.idProofPublicId || '').trim();
+    plan.subscriberDetails.aadhaarNumber = cleanAadhaar;
+    plan.subscriberDetails.aadhaarFrontUrl = frontUrl;
+    if (aadhaarFrontPublicId) plan.subscriberDetails.aadhaarFrontPublicId = String(aadhaarFrontPublicId).trim();
+    if (backUrl) plan.subscriberDetails.aadhaarBackUrl = backUrl;
+    if (aadhaarBackPublicId) plan.subscriberDetails.aadhaarBackPublicId = String(aadhaarBackPublicId).trim();
+    if (cleanPan) plan.subscriberDetails.panNumber = cleanPan;
+    if (panUrl) plan.subscriberDetails.panCardUrl = panUrl;
+    if (panCardPublicId) plan.subscriberDetails.panCardPublicId = String(panCardPublicId).trim();
+
+    // Update nominee KYC docs if re-submitted alongside
+    if (nomDocs && typeof nomDocs === 'object') {
+      if (nomDocs.aadhaarNumber) {
+        const na = normalizeAadhaar(nomDocs.aadhaarNumber);
+        plan.nomineeDetails.aadhaarNumber = na;
+        plan.nomineeDetails.idNumber = na;
+      }
+      if (nomDocs.aadhaarFrontUrl) plan.nomineeDetails.aadhaarFrontUrl = String(nomDocs.aadhaarFrontUrl).trim();
+      if (nomDocs.aadhaarFrontPublicId) plan.nomineeDetails.aadhaarFrontPublicId = String(nomDocs.aadhaarFrontPublicId).trim();
+      if (nomDocs.aadhaarBackUrl) plan.nomineeDetails.aadhaarBackUrl = String(nomDocs.aadhaarBackUrl).trim();
+      if (nomDocs.aadhaarBackPublicId) plan.nomineeDetails.aadhaarBackPublicId = String(nomDocs.aadhaarBackPublicId).trim();
+      if (nomDocs.panNumber) plan.nomineeDetails.panNumber = normalizePan(nomDocs.panNumber);
+      if (nomDocs.panCardUrl) plan.nomineeDetails.panCardUrl = String(nomDocs.panCardUrl).trim();
+      if (nomDocs.panCardPublicId) plan.nomineeDetails.panCardPublicId = String(nomDocs.panCardPublicId).trim();
+    }
+
     plan.subscriberDetails.kycStatus = 'submitted';
     plan.subscriberDetails.kycSubmittedAt = new Date();
     plan.subscriberDetails.kycRejectionReason = '';
+    if (plan.status === 'kyc_rejected') {
+      plan.status = 'pending_kyc_verification';
+    }
     plan.adminViewed = false;
     plan.auditTrail.push({
       action: 'KYC_SUBMITTED',
-      note: `Subscriber uploaded ${plan.subscriberDetails.idProofType} ID proof for verification.`,
+      note: 'Subscriber uploaded Aadhaar & PAN KYC documents for 24–48h verification.',
       actorRole: 'customer',
       actorName: req.user.name || 'Customer',
     });
 
     await plan.save();
-    return res.json({ success: true, message: 'KYC ID proof submitted for Admin verification.', plan });
+    return res.json({ success: true, message: 'KYC documents submitted for Admin verification (24–48 hours).', plan });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -778,26 +1198,56 @@ export const cancelMyGullakPlan = async (req, res) => {
     await session.withTransaction(async () => {
       const plan = await GullakPlan.findOne({ _id: req.params.id, user: req.user._id }).session(session);
       if (!plan) throw new Error('Shagun Gullak plan not found.');
-      if (plan.status !== 'active') throw new Error('This plan cannot be cancelled.');
+      if (!['active', 'pending_kyc_verification', 'awaiting_first_payment'].includes(plan.status)) {
+        throw new Error('This plan cannot be cancelled.');
+      }
 
-      voucherDoc = await issueGullakVoucher({ plan, redemptionType: 'user_cancelled', config, session });
+      const ledger = recalculateGullakLedger(plan, config);
       plan.status = 'cancelled_by_user';
       plan.cancelReason = String(req.body.reason || 'Cancelled by subscriber').trim();
       plan.cancelledAt = new Date();
       plan.adminViewed = false;
-      plan.auditTrail.push({
-        action: 'CANCELLED_BY_USER',
-        note: `Subscriber cancelled plan (${plan.cancelReason}). Non-refundable principal voucher ${voucherDoc.code} (₹${voucherDoc.totalValue}) issued.`,
-        actorRole: 'customer',
-        actorName: req.user.name || 'Customer',
-      });
+
+      if (ledger.totalPrincipalPaid > 0) {
+        voucherDoc = await issueGullakVoucher({ plan, redemptionType: 'user_cancelled', config, session });
+        plan.auditTrail.push({
+          action: 'CANCELLED_BY_USER',
+          note: `Subscriber cancelled plan (${plan.cancelReason}). No cash refund — shopping voucher ${voucherDoc.code} (₹${voucherDoc.totalValue}) issued for showroom & online purchase.`,
+          actorRole: 'customer',
+          actorName: req.user.name || 'Customer',
+        });
+      } else {
+        plan.auditTrail.push({
+          action: 'CANCELLED_BY_USER',
+          note: `Subscriber cancelled application before 1st installment payment (${plan.cancelReason}).`,
+          actorRole: 'customer',
+          actorName: req.user.name || 'Customer',
+        });
+      }
+
       await plan.save({ session });
       planDoc = plan;
     });
 
+    if (voucherDoc && planDoc?.subscriberDetails?.email) {
+      await sendGullakMaturityVoucherEmail({
+        to: planDoc.subscriberDetails.email,
+        subscriberName: planDoc.subscriberDetails.fullName,
+        gullakId: planDoc.gullakId,
+        voucherCode: voucherDoc.code,
+        voucherValue: voucherDoc.totalValue,
+        principalAmount: voucherDoc.principalAmount,
+        bonusAmount: voucherDoc.bonusAmount,
+        validUntil: voucherDoc.validUntil,
+        redemptionType: 'user_cancelled',
+      }).catch(() => {});
+    }
+
     return res.json({
       success: true,
-      message: 'Plan cancelled. Principal voucher issued (valid for 7 months).',
+      message: voucherDoc
+        ? `Plan cancelled. Shopping voucher ${voucherDoc.code} (${voucherDoc.totalValue ? `₹${Number(voucherDoc.totalValue).toLocaleString('en-IN')}` : ''}) issued for BL Jewels Showroom & Online Checkout!`
+        : 'Application cancelled successfully.',
       plan: planDoc,
       voucher: voucherDoc,
     });
@@ -835,8 +1285,8 @@ export const getAdminGullakOverview = async (req, res) => {
       recalculateGullakLedger(plan, config);
       totalCollected += Number(plan.totalPrincipalPaid || 0);
 
-      if (plan.status === 'active') {
-        totalActive += 1;
+      if (plan.status === 'active' || ['pending_kyc_verification', 'awaiting_first_payment', 'kyc_rejected'].includes(plan.status)) {
+        if (plan.status === 'active') totalActive += 1;
         if (['pending', 'submitted', 'rejected'].includes(plan.subscriberDetails?.kycStatus)) {
           pendingKyc += 1;
           const kycDaysLeft = Math.ceil(
@@ -853,12 +1303,15 @@ export const getAdminGullakOverview = async (req, res) => {
             daysLeft: kycDaysLeft,
             message:
               plan.subscriberDetails.kycStatus === 'submitted'
-                ? `KYC document uploaded — awaiting admin verification`
+                ? `Real Aadhaar & PAN KYC uploaded — awaiting 24–48h verification`
                 : `KYC proof missing (${kycDaysLeft}d left of 30-day deadline)`,
           });
         }
 
-        const nextInst = plan.installments.find((i) => i.status !== 'paid' && i.status !== 'late_paid');
+        const nextInst =
+          plan.status === 'active'
+            ? plan.installments.find((i) => i.status !== 'paid' && i.status !== 'late_paid')
+            : null;
         if (nextInst) {
           const diffMs = new Date(nextInst.dueDate).getTime() - now.getTime();
           if (diffMs <= reminderWindowMs) {
@@ -975,22 +1428,90 @@ export const verifyAdminGullakKyc = async (req, res) => {
     const plan = await GullakPlan.findById(req.params.id);
     if (!plan) return res.status(404).json({ success: false, message: 'Plan not found.' });
 
+    const now = new Date();
+    const config = await getOrCreateGullakConfig();
     plan.subscriberDetails.kycStatus = decision;
-    if (decision === 'verified') {
-      plan.subscriberDetails.kycVerifiedAt = new Date();
-      plan.subscriberDetails.kycRejectionReason = '';
-    } else {
-      plan.subscriberDetails.kycRejectionReason = String(rejectionReason || 'Document unclear / mismatch').trim();
-    }
-    plan.auditTrail.push({
-      action: decision === 'verified' ? 'KYC_VERIFIED' : 'KYC_REJECTED',
-      note: decision === 'verified' ? 'Admin verified subscriber ID proof.' : `Admin rejected KYC: ${plan.subscriberDetails.kycRejectionReason}`,
-      actorRole: 'admin',
-      actorName: req.user?.name || 'Administrator',
-    });
 
-    await plan.save();
-    return res.json({ success: true, message: `KYC marked as ${decision}.`, plan });
+    if (decision === 'verified') {
+      plan.subscriberDetails.kycVerifiedAt = now;
+      plan.subscriberDetails.kycRejectionReason = '';
+
+      // If client submitted KYC-first and hasn't paid Month 1 yet, unlock 1st payment & align schedule
+      if (
+        plan.paidCount === 0 &&
+        ['pending_kyc_verification', 'kyc_rejected', 'awaiting_first_payment'].includes(plan.status)
+      ) {
+        const { installments, maturityDate } = buildInstallmentSchedule({
+          startDate: now,
+          dueDayOfMonth: plan.dueDayOfMonth,
+          tenureMonths: plan.tenureMonths || config.tenureMonths || 10,
+        });
+        plan.startDate = now;
+        plan.maturityDate = maturityDate;
+        plan.installments = installments;
+        plan.status = 'awaiting_first_payment';
+        recalculateGullakLedger(plan, config);
+      }
+
+      plan.auditTrail.push({
+        action: 'KYC_VERIFIED',
+        note:
+          plan.status === 'awaiting_first_payment'
+            ? 'Admin verified Subscriber & Nominee KYC. Celebration email sent & 1st installment payment unlocked.'
+            : 'Admin verified subscriber & nominee KYC documents.',
+        actorRole: 'admin',
+        actorName: req.user?.name || 'Administrator',
+      });
+
+      await plan.save();
+
+      // Send celebratory email to subscriber with direct Pay 1st Installment button
+      const emailResult = await sendGullakKycApprovedEmail({
+        to: plan.subscriberDetails?.email,
+        subscriberName: plan.subscriberDetails?.fullName,
+        gullakId: plan.gullakId,
+        monthlyAmount: plan.monthlyAmount,
+        tenureMonths: plan.tenureMonths,
+        nomineeName: plan.nomineeDetails?.name,
+        nomineeRelationship: plan.nomineeDetails?.relationship,
+      }).catch(() => ({ sent: false }));
+
+      return res.json({
+        success: true,
+        message: emailResult?.sent
+          ? `KYC Verified! Celebration email with 1st installment payment link sent to ${plan.subscriberDetails?.email}.`
+          : 'KYC Verified and 1st installment payment unlocked!',
+        emailSent: Boolean(emailResult?.sent),
+        plan,
+      });
+    } else {
+      const reasonText = String(rejectionReason || 'Document unclear / details mismatch').trim();
+      plan.subscriberDetails.kycRejectionReason = reasonText;
+      if (plan.paidCount === 0 && ['pending_kyc_verification', 'awaiting_first_payment'].includes(plan.status)) {
+        plan.status = 'kyc_rejected';
+      }
+      plan.auditTrail.push({
+        action: 'KYC_REJECTED',
+        note: `Admin rejected KYC: ${reasonText}`,
+        actorRole: 'admin',
+        actorName: req.user?.name || 'Administrator',
+      });
+
+      await plan.save();
+
+      await sendGullakKycRejectedEmail({
+        to: plan.subscriberDetails?.email,
+        subscriberName: plan.subscriberDetails?.fullName,
+        gullakId: plan.gullakId,
+        rejectionReason: reasonText,
+      }).catch(() => {});
+
+      return res.json({
+        success: true,
+        message: 'KYC marked as rejected & subscriber notified via email.',
+        plan,
+      });
+    }
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }

@@ -25,6 +25,21 @@ const settingSchema = new mongoose.Schema({
     silver: { type: Boolean, default: true },
     bridal: { type: Boolean, default: true },
   },
+  navbarVisibility: {
+    all: { type: Boolean, default: true },
+    gold: { type: Boolean, default: true },
+    diamond: { type: Boolean, default: true },
+    silver: { type: Boolean, default: true },
+    bridal: { type: Boolean, default: true },
+    necklaces: { type: Boolean, default: true },
+    rings: { type: Boolean, default: true },
+    earrings: { type: Boolean, default: true },
+    'bangles-bracelets': { type: Boolean, default: true },
+    mangalsutra: { type: Boolean, default: true },
+    'live-rate': { type: Boolean, default: true },
+    'bank-accounts': { type: Boolean, default: true },
+    'shagun-gullak': { type: Boolean, default: true },
+  },
   festiveSaleBanner: {
     enabled: {
       type: Boolean,

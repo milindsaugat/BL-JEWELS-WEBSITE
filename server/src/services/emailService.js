@@ -571,20 +571,29 @@ export const sendAuthOtpEmail = async ({ to, otp, userName = 'Valued Customer', 
   const safeName = escapeHtml(userName || 'Customer');
   const safeOtp = escapeHtml(otp);
 
-  const isRegister = type === 'register';
-  const subject = isRegister
+  const isGullak = type === 'gullak_enroll';
+  const isRegister = type === 'register' || isGullak;
+  const subject = isGullak
+    ? `Shagun Gullak Email OTP: ${safeOtp} — Verify Your Email`
+    : isRegister
     ? `Your BL Jewels verification code is ${safeOtp}`
     : `${safeOtp} is your BL Jewels verification code`;
 
-  const heading = isRegister
+  const heading = isGullak
+    ? 'Shagun Gullak Email Verification'
+    : isRegister
     ? 'Verify Your Email Address'
     : 'Account Sign-In Verification';
 
-  const introText = isRegister
+  const introText = isGullak
+    ? `Namaste <strong>${safeName}</strong>, thank you for starting your <strong>BL Jewels Shagun Gullak (10+1)</strong> application. Please enter the 6-digit email verification code below to verify your email:`
+    : isRegister
     ? `Namaste <strong>${safeName}</strong>, thank you for joining BL Jewels Fine Jewellery Atelier. To complete your account registration, please enter the 6-digit verification code below:`
     : `Namaste <strong>${safeName}</strong>, we received a request to sign in to your BL Jewels account. To confirm your identity and access your account, please enter the 6-digit verification code below:`;
 
-  const footerNote = isRegister
+  const footerNote = isGullak
+    ? 'This code is valid for 10 minutes. No mobile OTP is required — only your email is verified for Shagun Gullak updates.'
+    : isRegister
     ? 'This code is valid for 10 minutes. If you did not create an account on BL Jewels, please ignore this email.'
     : 'This code is valid for 10 minutes. If you did not initiate this login request, please ensure your account credentials are secure or contact our atelier concierge immediately.';
 
@@ -966,6 +975,349 @@ export const sendGullakMaturityVoucherEmail = async ({
     return { sent: true };
   } catch (err) {
     console.warn('sendGullakMaturityVoucherEmail error:', err.message);
+    return { sent: false, reason: err.message };
+  }
+};
+
+/**
+ * Shagun Gullak — KYC Application Submitted (24–48 Hours Verification Window)
+ */
+export const sendGullakKycSubmittedEmail = async ({
+  to,
+  subscriberName,
+  gullakId,
+  monthlyAmount,
+  tenureMonths = 10,
+  nomineeName = '',
+  nomineeRelationship = '',
+}) => {
+  if (!to || !isEmailConfigured()) {
+    return { sent: false, reason: !to ? 'no_recipient' : 'smtp_not_configured' };
+  }
+
+  try {
+    const { user, pass } = getSmtpCredentials();
+    const transporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user, pass },
+    });
+
+    const baseUrl = (process.env.CLIENT_URL || 'https://client-six-eta-24.vercel.app').replace(/\/$/, '');
+    const trackUrl = `${baseUrl}/account?tab=gullak`;
+    const safeName = escapeHtml(subscriberName || 'Valued Patron');
+    const safeId = escapeHtml(gullakId || '');
+    const formattedAmt = `₹${Number(monthlyAmount || 0).toLocaleString('en-IN')}`;
+    const formattedBonus = `₹${Number(monthlyAmount || 0).toLocaleString('en-IN')}`;
+    const safeNominee = escapeHtml(nomineeName || 'Registered Nominee');
+    const safeRel = escapeHtml(nomineeRelationship || '');
+
+    await transporter.sendMail({
+      from: `"BL Jewels — Shagun Gullak" <${user}>`,
+      to,
+      replyTo: user,
+      subject: `KYC Received (${safeId}) — Shagun Gullak Verification in 24–48 Hours`,
+      headers: getDeliverabilityHeaders(user),
+      text: `Namaste ${safeName}, Your Shagun Gullak (${safeId}) KYC & Nominee documents have been received for ${formattedAmt}/month. Verification takes 24-48 hours. Once approved, we will email you a payment link for your 1st installment. Track status: ${trackUrl}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+        ${EMAIL_HEAD_FONTS}
+        <body style="margin:0;padding:0;background-color:#FAF7F2;color:#292321;">
+          <table width="100%" cellpadding="0" cellspacing="0" style="padding:36px 16px;background-color:#FAF7F2;">
+            <tr>
+              <td align="center">
+                <table width="100%" cellpadding="0" cellspacing="0" class="email-container" style="max-width:560px;background:#FFFFFF;border-radius:24px;overflow:hidden;box-shadow:0 12px 40px rgba(28,20,16,0.08);border:1px solid #EDE3D4;">
+                  <tr>
+                    <td align="center" style="padding:32px 28px 24px;background:linear-gradient(135deg,#FAF7F2 0%,#FBF1EA 100%);border-bottom:1px solid #EADECF;">
+                      <img src="${BRAND_LOGO_URL}" alt="BL Jewels" height="48" style="height:48px;display:block;margin:0 auto;border:0;" />
+                      <p style="margin:12px 0 0;font-size:11px;font-weight:700;letter-spacing:2.2px;text-transform:uppercase;color:#9C7D46;">Shagun Gullak 10+1 &bull; KYC Under Review</p>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="content-padding" style="padding:30px 34px;">
+                      <div style="text-align:center;margin-bottom:20px;">
+                        <span style="display:inline-block;padding:6px 14px;border-radius:999px;background:#FFF7ED;border:1px solid #FDBA74;color:#9A3412;font-size:11px;font-weight:700;letter-spacing:0.6px;">
+                          ⏳ VERIFICATION TIME: 24–48 HOURS
+                        </span>
+                      </div>
+                      <h2 style="margin:0 0 10px;font-size:21px;color:#1C1410;text-align:center;">Thank You, ${safeName}!</h2>
+                      <p style="margin:0 0 20px;font-size:13.5px;line-height:1.65;color:#57534E;text-align:center;">
+                        Your Shagun Gullak application along with your <strong>Aadhaar, PAN &amp; Nominee KYC documents</strong> has been safely received by our compliance desk.
+                      </p>
+
+                      <div style="background:#FAF7F2;border:1px solid #E9DEC9;border-radius:18px;padding:18px 20px;margin-bottom:20px;">
+                        <table width="100%" cellpadding="5" cellspacing="0" style="font-size:13px;color:#292321;">
+                          <tr><td style="color:#78716C;">Application Gullak ID</td><td align="right" style="font-weight:800;color:#930303;font-family:monospace;">${safeId}</td></tr>
+                          <tr><td style="color:#78716C;">Monthly Plan</td><td align="right" style="font-weight:700;">${formattedAmt} &times; ${tenureMonths} months</td></tr>
+                          <tr><td style="color:#78716C;">11th Month Special Bonus</td><td align="right" style="font-weight:700;color:#15803D;">+${formattedBonus} (100% Off)</td></tr>
+                          <tr><td style="color:#78716C;">Nominee Protection</td><td align="right" style="font-weight:600;">${safeNominee}${safeRel ? ` (${safeRel})` : ''}</td></tr>
+                          <tr><td style="color:#78716C;">KYC Status</td><td align="right" style="font-weight:700;color:#B45309;">Submitted &bull; Under Review</td></tr>
+                        </table>
+                      </div>
+
+                      <div style="background:#FFFBF5;border-left:4px solid #C9A44A;border-radius:10px;padding:14px 16px;margin-bottom:24px;font-size:12.5px;line-height:1.6;color:#44403C;">
+                        <strong>What Happens Next?</strong><br/>
+                        Our verification team will review your Aadhaar &amp; PAN documents within <strong>24–48 hours</strong>. As soon as your KYC is approved, you will receive a celebratory confirmation email with a direct link to pay your <strong>1st installment (${formattedAmt})</strong>.
+                      </div>
+
+                      <div style="text-align:center;">
+                        <a href="${trackUrl}" style="display:inline-block;padding:13px 28px;background:#930303;color:#FFFFFF;text-decoration:none;border-radius:12px;font-size:13px;font-weight:700;letter-spacing:0.4px;">
+                          View Application in My Account &rarr;
+                        </a>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="padding:20px 32px;background-color:#FAF7F2;border-top:1px solid #F3EDE5;text-align:center;">
+                      <p style="margin:0;font-size:11px;font-weight:700;color:#9C7D46;">100% Certified BIS 916 Hallmark Purity Guarantee</p>
+                      <p style="margin:4px 0 0;font-size:10.5px;color:#A8A29E;">BL Jewels &bull; Shagun Gullak KYC Concierge</p>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        </body>
+        </html>
+      `,
+    });
+    return { sent: true };
+  } catch (err) {
+    console.warn('sendGullakKycSubmittedEmail error:', err.message);
+    return { sent: false, reason: err.message };
+  }
+};
+
+/**
+ * Shagun Gullak — KYC Verified Celebration Email with Direct 1st Installment Payment Link
+ */
+export const sendGullakKycApprovedEmail = async ({
+  to,
+  subscriberName,
+  gullakId,
+  monthlyAmount,
+  tenureMonths = 10,
+  nomineeName = '',
+  nomineeRelationship = '',
+}) => {
+  if (!to || !isEmailConfigured()) {
+    return { sent: false, reason: !to ? 'no_recipient' : 'smtp_not_configured' };
+  }
+
+  try {
+    const { user, pass } = getSmtpCredentials();
+    const transporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user, pass },
+    });
+
+    const baseUrl = (process.env.CLIENT_URL || 'https://client-six-eta-24.vercel.app').replace(/\/$/, '');
+    const payUrl = `${baseUrl}/shagun-gullak?pay=${encodeURIComponent(gullakId)}`;
+    const accountUrl = `${baseUrl}/account?tab=gullak`;
+
+    const safeName = escapeHtml(subscriberName || 'Valued Patron');
+    const safeId = escapeHtml(gullakId || '');
+    const formattedAmt = `₹${Number(monthlyAmount || 0).toLocaleString('en-IN')}`;
+    const totalWorth = `₹${Number((monthlyAmount || 0) * (tenureMonths + 1)).toLocaleString('en-IN')}`;
+    const safeNominee = escapeHtml(nomineeName || 'Registered Nominee');
+    const safeRel = escapeHtml(nomineeRelationship || '');
+
+    await transporter.sendMail({
+      from: `"BL Jewels — Shagun Gullak" <${user}>`,
+      to,
+      replyTo: user,
+      subject: `Badhai Ho! Your Shagun Gullak KYC is Verified (${safeId}) — Pay 1st Installment`,
+      headers: getDeliverabilityHeaders(user),
+      text: `Namaste ${safeName}, Congratulations! Your BL Jewels Shagun Gullak (${safeId}) KYC & Nominee verification is APPROVED. You can now pay your 1st installment of ${formattedAmt} to activate your 10+1 Jewellery Plan (${totalWorth} value on maturity). Pay directly here: ${payUrl}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+        ${EMAIL_HEAD_FONTS}
+        <body style="margin:0;padding:0;background-color:#FAF7F2;color:#292321;">
+          <table width="100%" cellpadding="0" cellspacing="0" style="padding:36px 16px;background-color:#FAF7F2;">
+            <tr>
+              <td align="center">
+                <table width="100%" cellpadding="0" cellspacing="0" class="email-container" style="max-width:580px;background:#FFFFFF;border-radius:26px;overflow:hidden;box-shadow:0 16px 48px rgba(147,3,3,0.10);border:1px solid #E9DEC9;">
+                  <!-- Royal Crimson & Gold Banner -->
+                  <tr>
+                    <td align="center" style="padding:34px 28px 28px;background:linear-gradient(135deg,#7A0303 0%,#930303 60%,#5C0202 100%);text-align:center;">
+                      <div style="display:inline-block;background:#FFFFFF;padding:10px 18px;border-radius:14px;box-shadow:0 4px 14px rgba(0,0,0,0.18);">
+                        <img src="${BRAND_LOGO_URL}" alt="BL Jewels" height="40" style="height:40px;display:block;border:0;" />
+                      </div>
+                      <p style="margin:16px 0 6px;font-size:11px;font-weight:700;letter-spacing:2.5px;text-transform:uppercase;color:#F3D999;">
+                        BL Jewels Royal Concierge &bull; Shagun Gullak 10+1
+                      </p>
+                      <h1 style="margin:0;font-size:24px;font-weight:800;color:#FFFFFF;letter-spacing:-0.3px;">
+                        &#10024; KYC Verified &amp; Approved!
+                      </h1>
+                    </td>
+                  </tr>
+
+                  <!-- Greeting & Celebration -->
+                  <tr>
+                    <td class="content-padding" style="padding:32px 34px 28px;">
+                      <div style="text-align:center;margin-bottom:20px;">
+                        <span style="display:inline-block;padding:6px 16px;border-radius:999px;background:#ECFDF5;border:1px solid #A7F3D0;color:#065F46;font-size:11.5px;font-weight:800;letter-spacing:0.6px;">
+                          &#10004; IDENTITY &amp; NOMINEE RECORDS VERIFIED
+                        </span>
+                      </div>
+
+                      <p style="margin:0 0 12px;font-size:15px;color:#1C1410;">
+                        Namaste <strong>${safeName}</strong>,
+                      </p>
+                      <p style="margin:0 0 22px;font-size:13.5px;line-height:1.7;color:#57534E;">
+                        Warmest congratulations from the <strong>BL Jewels Family</strong>! Your Aadhaar, PAN &amp; Nominee KYC verification for <strong>Shagun Gullak (10+1 Jewellery Plan)</strong> is now <strong>100% verified</strong>. Your golden savings journey is ready to begin!
+                      </p>
+
+                      <!-- Summary Card -->
+                      <div style="background:linear-gradient(135deg,#FAF7F2 0%,#FFFDF9 100%);border:1.5px solid #DFC99B;border-radius:20px;padding:20px 22px;margin-bottom:24px;">
+                        <p style="margin:0 0 12px;font-size:11px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;color:#9C7D46;border-bottom:1px solid #EDE3D4;padding-bottom:8px;">
+                          Your Verified Shagun Gullak Folio
+                        </p>
+                        <table width="100%" cellpadding="6" cellspacing="0" style="font-size:13px;color:#292321;">
+                          <tr>
+                            <td style="color:#78716C;">Shagun Gullak ID</td>
+                            <td align="right" style="font-weight:900;color:#930303;font-family:monospace;font-size:14px;">${safeId}</td>
+                          </tr>
+                          <tr>
+                            <td style="color:#78716C;">1st Installment Payable</td>
+                            <td align="right" style="font-weight:800;font-size:16px;color:#1C1410;">${formattedAmt}</td>
+                          </tr>
+                          <tr>
+                            <td style="color:#78716C;">11th Month Gift (100% Off)</td>
+                            <td align="right" style="font-weight:700;color:#15803D;">+${formattedAmt} Bonus</td>
+                          </tr>
+                          <tr>
+                            <td style="color:#78716C;">Maturity Jewellery Worth</td>
+                            <td align="right" style="font-weight:800;color:#930303;">${totalWorth}</td>
+                          </tr>
+                          <tr>
+                            <td style="color:#78716C;">Verified Nominee</td>
+                            <td align="right" style="font-weight:600;">${safeNominee}${safeRel ? ` (${safeRel})` : ''}</td>
+                          </tr>
+                        </table>
+                      </div>
+
+                      <!-- Primary Payment CTA -->
+                      <div style="text-align:center;margin-bottom:20px;">
+                        <a href="${payUrl}" style="display:inline-block;padding:15px 34px;background:linear-gradient(135deg,#930303 0%,#7A0303 100%);color:#FFFFFF;text-decoration:none;border-radius:14px;font-size:14px;font-weight:800;letter-spacing:0.5px;box-shadow:0 8px 22px rgba(147,3,3,0.28);">
+                          Pay 1st Installment (${formattedAmt}) Now &rarr;
+                        </a>
+                        <p style="margin:12px 0 0;font-size:11.5px;color:#78716C;">
+                          Or open your <a href="${accountUrl}" style="color:#930303;font-weight:700;text-decoration:underline;">My Account &rarr; Shagun Gullak</a> dashboard anytime to complete payment.
+                        </p>
+                      </div>
+
+                      <div style="background:#FAF7F2;border-radius:12px;padding:12px 16px;text-align:center;font-size:11.5px;color:#57534E;">
+                        &#128274; Your Gullak ID <strong>${safeId}</strong> is locked with your verified Aadhaar &amp; PAN details for complete security.
+                      </div>
+                    </td>
+                  </tr>
+
+                  <!-- Luxury Footer -->
+                  <tr>
+                    <td style="padding:22px 32px;background-color:#FAF7F2;border-top:1px solid #EADECF;text-align:center;">
+                      <p style="margin:0;font-size:11px;font-weight:700;color:#9C7D46;letter-spacing:0.6px;">
+                        100% Certified BIS 916 Hallmark Gold &amp; IGI Certified Diamonds
+                      </p>
+                      <p style="margin:5px 0 0;font-size:10.5px;color:#A8A29E;">
+                        BL Jewels &bull; Heritage Fine Jewellery &bull; Need help? Reply to this email.
+                      </p>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        </body>
+        </html>
+      `,
+    });
+    return { sent: true };
+  } catch (err) {
+    console.warn('sendGullakKycApprovedEmail error:', err.message);
+    return { sent: false, reason: err.message };
+  }
+};
+
+/**
+ * Shagun Gullak — KYC Rejected / Re-upload Required Email
+ */
+export const sendGullakKycRejectedEmail = async ({
+  to,
+  subscriberName,
+  gullakId,
+  rejectionReason = 'Document image unclear or details mismatch',
+}) => {
+  if (!to || !isEmailConfigured()) {
+    return { sent: false, reason: !to ? 'no_recipient' : 'smtp_not_configured' };
+  }
+
+  try {
+    const { user, pass } = getSmtpCredentials();
+    const transporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user, pass },
+    });
+
+    const baseUrl = (process.env.CLIENT_URL || 'https://client-six-eta-24.vercel.app').replace(/\/$/, '');
+    const reuploadUrl = `${baseUrl}/account?tab=gullak`;
+    const safeName = escapeHtml(subscriberName || 'Valued Patron');
+    const safeId = escapeHtml(gullakId || '');
+    const safeReason = escapeHtml(rejectionReason);
+
+    await transporter.sendMail({
+      from: `"BL Jewels — Shagun Gullak" <${user}>`,
+      to,
+      replyTo: user,
+      subject: `Action Required: Re-upload KYC Documents for Shagun Gullak (${safeId})`,
+      headers: getDeliverabilityHeaders(user),
+      text: `Namaste ${safeName}, Your Shagun Gullak (${safeId}) KYC submission needs attention: ${safeReason}. Please upload clear documents at ${reuploadUrl} so we can verify within 24-48 hours.`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+        ${EMAIL_HEAD_FONTS}
+        <body style="margin:0;padding:0;background-color:#FAF7F2;color:#292321;">
+          <table width="100%" cellpadding="0" cellspacing="0" style="padding:36px 16px;background-color:#FAF7F2;">
+            <tr>
+              <td align="center">
+                <table width="100%" cellpadding="0" cellspacing="0" class="email-container" style="max-width:560px;background:#FFFFFF;border-radius:24px;overflow:hidden;box-shadow:0 10px 36px rgba(28,20,16,0.07);border:1px solid #EADECF;">
+                  <tr>
+                    <td align="center" style="padding:28px;border-bottom:1px solid #F3EDE5;">
+                      <img src="${BRAND_LOGO_URL}" alt="BL Jewels" height="46" style="height:46px;display:block;margin:0 auto;border:0;" />
+                      <p style="margin:10px 0 0;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#930303;">Shagun Gullak &bull; KYC Re-Submission</p>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="content-padding" style="padding:30px 34px;">
+                      <h2 style="margin:0 0 10px;font-size:20px;color:#1C1410;">Document Re-Upload Needed</h2>
+                      <p style="margin:0 0 16px;font-size:13.5px;line-height:1.65;color:#57534E;">
+                        Namaste <strong>${safeName}</strong>, while reviewing your KYC application for Shagun Gullak <strong>${safeId}</strong>, our team noticed an issue:
+                      </p>
+                      <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:14px;padding:14px 18px;margin-bottom:22px;font-size:13px;color:#991B1B;">
+                        <strong>Review Note:</strong> ${safeReason}
+                      </div>
+                      <p style="margin:0 0 22px;font-size:13px;line-height:1.6;color:#57534E;">
+                        Please upload clear photos/PDFs of your Aadhaar (Front &amp; Back) and PAN Card in your dashboard. We will verify it promptly within 24–48 hours.
+                      </p>
+                      <div style="text-align:center;">
+                        <a href="${reuploadUrl}" style="display:inline-block;padding:13px 28px;background:#930303;color:#FFFFFF;text-decoration:none;border-radius:12px;font-size:13px;font-weight:700;">
+                          Re-Upload KYC Documents &rarr;
+                        </a>
+                      </div>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        </body>
+        </html>
+      `,
+    });
+    return { sent: true };
+  } catch (err) {
+    console.warn('sendGullakKycRejectedEmail error:', err.message);
     return { sent: false, reason: err.message };
   }
 };

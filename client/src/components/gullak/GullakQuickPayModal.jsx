@@ -204,7 +204,19 @@ export const GullakQuickPayModal = ({ isOpen, onClose, initialGullakId = '', onP
               </div>
             </div>
 
-            {planSummary.status !== 'active' ? (
+            {planSummary.status === 'pending_kyc_verification' ? (
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-1">
+                <p className="font-bold">⏳ KYC Verification in Progress (24–48 Hours)</p>
+                <p>
+                  Your Aadhaar, PAN &amp; Nominee documents are currently under review. You will receive a celebratory email as soon as KYC is verified, and then your 1st installment payment will unlock here.
+                </p>
+              </div>
+            ) : planSummary.status === 'kyc_rejected' ? (
+              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 space-y-1">
+                <p className="font-bold">KYC Document Re-Upload Required</p>
+                <p>{planSummary.kycRejectionReason || 'Document mismatch / unclear photo. Please re-upload clear documents in My Account.'}</p>
+              </div>
+            ) : !['active', 'awaiting_first_payment'].includes(planSummary.status) ? (
               <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
                 This plan is currently <strong>{planSummary.status.replaceAll('_', ' ')}</strong> and cannot accept payments.
               </div>
@@ -214,6 +226,12 @@ export const GullakQuickPayModal = ({ isOpen, onClose, initialGullakId = '', onP
               </div>
             ) : (
               <div className="space-y-3">
+                {planSummary.status === 'awaiting_first_payment' && (
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-semibold flex items-center gap-2">
+                    <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
+                    <span>KYC Verified ✓ Pay your 1st installment below to activate your Shagun Gullak 10+1 plan!</span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between bg-white p-3.5 rounded-xl border border-stone-200">
                   <div>
                     <p className="text-xs font-bold text-stone-900">

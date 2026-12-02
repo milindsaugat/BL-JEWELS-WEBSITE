@@ -15,6 +15,7 @@ import {
 import { useAuthStore } from '../store/authStore';
 import { adminBadgeService, gullakService } from '../services/api';
 import { ADMIN_NAV_GROUPS, findActiveNavMeta, isNavItemActive } from '../lib/navGroups';
+import { GullakIcon } from '../components/GullakIcon';
 
 export const AdminLayout = () => {
   const [collapsed, setCollapsed] = useState(
@@ -412,6 +413,15 @@ export const AdminLayout = () => {
                 </div>
               )}
             </div>
+
+            {/* Shagun Gullak Quick Shortcut right after Notification Bell */}
+            <Link
+              to="/shagun-gullak"
+              title="Open Shagun Gullak Management"
+              className="p-2 rounded-xl border border-stone-200 hover:bg-[#FAF0ED]/60 transition-colors flex items-center justify-center group"
+            >
+              <GullakIcon size={20} className="animate-gullak-shake-3s" />
+            </Link>
 
             <a
               href={storefront}

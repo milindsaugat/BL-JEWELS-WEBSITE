@@ -17,6 +17,8 @@ import {
   Search,
   Sliders,
   ChevronDown,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { categoryService, uploadService, settingService } from '../services/api';
 
@@ -41,6 +43,24 @@ export const AdminCategories = () => {
     silver: true,
     bridal: true,
   });
+
+  const DEFAULT_NAVBAR_VISIBILITY = {
+    all: true,
+    gold: true,
+    diamond: true,
+    silver: true,
+    bridal: true,
+    necklaces: true,
+    rings: true,
+    earrings: true,
+    'bangles-bracelets': true,
+    mangalsutra: true,
+    'live-rate': true,
+    'bank-accounts': true,
+    'shagun-gullak': true,
+  };
+
+  const [navbarVisibility, setNavbarVisibility] = useState(DEFAULT_NAVBAR_VISIBILITY);
 
   const [formData, setFormData] = useState({
     name: '',
@@ -75,6 +95,12 @@ export const AdminCategories = () => {
       const res = await settingService.getSettings();
       if (res?.settings?.navbarDropdowns) {
         setNavbarDropdowns(res.settings.navbarDropdowns);
+      }
+      if (res?.settings?.navbarVisibility) {
+        setNavbarVisibility({
+          ...DEFAULT_NAVBAR_VISIBILITY,
+          ...res.settings.navbarVisibility,
+        });
       }
     } catch (err) {
       // Ignore
@@ -166,6 +192,41 @@ export const AdminCategories = () => {
     } catch (err) {
       setNavbarDropdowns(navbarDropdowns);
       setActionError('Failed to update metal dropdown setting');
+    }
+  };
+
+  const handleToggleNavbarVisibility = async (key, label) => {
+    const prev = navbarVisibility;
+    const nextValue = navbarVisibility[key] === false;
+    const updated = {
+      ...navbarVisibility,
+      [key]: nextValue,
+    };
+    setNavbarVisibility(updated);
+    try {
+      await settingService.updateSettings({ navbarVisibility: updated });
+      setActionSuccess(`${label} ${nextValue ? 'shown in' : 'hidden from'} Storefront Navbar`);
+      setTimeout(() => setActionSuccess(null), 3000);
+    } catch (err) {
+      setNavbarVisibility(prev);
+      setActionError('Failed to update navbar link visibility');
+    }
+  };
+
+  const handleBulkNavbarVisibility = async (patch, successMessage) => {
+    const prev = navbarVisibility;
+    const updated = {
+      ...navbarVisibility,
+      ...patch,
+    };
+    setNavbarVisibility(updated);
+    try {
+      await settingService.updateSettings({ navbarVisibility: updated });
+      setActionSuccess(successMessage);
+      setTimeout(() => setActionSuccess(null), 3000);
+    } catch (err) {
+      setNavbarVisibility(prev);
+      setActionError('Failed to update navbar link visibility');
     }
   };
 
@@ -387,6 +448,133 @@ export const AdminCategories = () => {
               </button>
             );
           })}
+        </div>
+
+        {/* ── Navbar Links Visibility (Show / Hide in Storefront Strip) ── */}
+        <div className="pt-3 border-t border-stone-100 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h4 className="font-display font-bold text-xs uppercase tracking-wider text-stone-800 flex items-center gap-1.5">
+                <Eye className="w-3.5 h-3.5 text-[#930303]" />
+                <span>Navbar Link Visibility (Show / Hide)</span>
+              </h4>
+              <p className="text-[11px] text-stone-500 mt-0.5">
+                Toggle links OFF to hide them from the storefront Navbar so space stays clean for other links. Collection pages stay live and accessible.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() =>
+                  handleBulkNavbarVisibility(
+                    {
+                      bridal: false,
+                      necklaces: false,
+                      rings: false,
+                      earrings: false,
+                      'bangles-bracelets': false,
+                      mangalsutra: false,
+                    },
+                    '6 Category links hidden from Storefront Navbar'
+                  )
+                }
+                className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-stone-100 text-stone-700 border border-stone-200 hover:bg-stone-200 transition-colors cursor-pointer"
+              >
+                Hide 6 Category Links
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  handleBulkNavbarVisibility(
+                    DEFAULT_NAVBAR_VISIBILITY,
+                    'All Navbar links are now visible'
+                  )
+                }
+                className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#930303]/10 text-[#930303] border border-[#930303]/25 hover:bg-[#930303]/20 transition-colors cursor-pointer"
+              >
+                Show All Links
+              </button>
+            </div>
+          </div>
+
+          {/* 6 Collection Links */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-stone-700 mr-1">Collection Links:</span>
+            {[
+              { key: 'bridal', label: 'Bridal Heritage' },
+              { key: 'necklaces', label: 'Necklaces' },
+              { key: 'rings', label: 'Rings' },
+              { key: 'earrings', label: 'Earrings' },
+              { key: 'bangles-bracelets', label: 'Bangles & Kadas' },
+              { key: 'mangalsutra', label: 'Mangalsutras' },
+            ].map((item) => {
+              const isVisible = navbarVisibility[item.key] !== false;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => handleToggleNavbarVisibility(item.key, item.label)}
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer border ${
+                    isVisible
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                      : 'bg-stone-100 text-stone-500 border-stone-200 hover:bg-stone-200'
+                  }`}
+                >
+                  {isVisible ? (
+                    <Eye className="w-3.5 h-3.5 text-emerald-600" />
+                  ) : (
+                    <EyeOff className="w-3.5 h-3.5 text-stone-400" />
+                  )}
+                  <span>{item.label}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                      isVisible ? 'bg-emerald-600 text-white' : 'bg-stone-300 text-stone-700'
+                    }`}
+                  >
+                    {isVisible ? 'ON' : 'HIDE'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Core & Utility Links */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-stone-700 mr-1">Primary &amp; Utility Links:</span>
+            {[
+              { key: 'all', label: 'All Jewellery' },
+              { key: 'gold', label: 'Gold' },
+              { key: 'diamond', label: 'Diamond' },
+              { key: 'silver', label: 'Silver' },
+              { key: 'live-rate', label: 'Live Rate' },
+              { key: 'bank-accounts', label: 'Bank & QR' },
+              { key: 'shagun-gullak', label: 'Shagun Gullak' },
+            ].map((item) => {
+              const isVisible = navbarVisibility[item.key] !== false;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => handleToggleNavbarVisibility(item.key, item.label)}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-medium transition-all cursor-pointer border ${
+                    isVisible
+                      ? 'bg-stone-50 text-stone-800 border-stone-200 hover:bg-stone-100'
+                      : 'bg-stone-100 text-stone-400 border-stone-200 line-through hover:bg-stone-200'
+                  }`}
+                >
+                  {isVisible ? (
+                    <Eye className="w-3 h-3 text-emerald-600" />
+                  ) : (
+                    <EyeOff className="w-3 h-3 text-stone-400" />
+                  )}
+                  <span>{item.label}</span>
+                  <span className="text-[10px] font-bold uppercase">
+                    ({isVisible ? 'ON' : 'OFF'})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 

@@ -63,3 +63,65 @@ body:has([aria-modal="true"]) { overflow: hidden; }
 .admin-shell main { overflow: visible; }
 .admin-shell :focus-visible { outline: 2px solid #930303; outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .admin-shell * { transition-duration: 0s !important; } }
+
+/* Shagun Gullak PNG Swap (Normal: gullak-normal, Hover: gullak-hover, Active Maroon Pill: white) + 3s shake */
+.gullak-swap-icon .gullak-img-normal {
+  opacity: 1;
+  transition: opacity 0.15s ease;
+}
+
+.gullak-swap-icon .gullak-img-hover {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.gullak-swap-icon:hover .gullak-img-normal,
+.group:hover .gullak-swap-icon .gullak-img-normal,
+.group\/item:hover .gullak-swap-icon .gullak-img-normal,
+a:hover .gullak-swap-icon .gullak-img-normal,
+button:hover .gullak-swap-icon .gullak-img-normal {
+  opacity: 0;
+}
+
+.gullak-swap-icon:hover .gullak-img-hover,
+.group:hover .gullak-swap-icon .gullak-img-hover,
+.group\/item:hover .gullak-swap-icon .gullak-img-hover,
+a:hover .gullak-swap-icon .gullak-img-hover,
+button:hover .gullak-swap-icon .gullak-img-hover {
+  opacity: 1;
+}
+
+.bg-\[\#930303\] .gullak-swap-icon img {
+  filter: brightness(0) invert(1);
+}
+
+@keyframes gullak-shake-3s {
+  0%, 82%, 100% {
+    transform: rotate(0deg) scale(1);
+  }
+  85% {
+    transform: rotate(-14deg) scale(1.06);
+  }
+  88% {
+    transform: rotate(14deg) scale(1.08);
+  }
+  91% {
+    transform: rotate(-11deg) scale(1.06);
+  }
+  94% {
+    transform: rotate(10deg) scale(1.04);
+  }
+  97% {
+    transform: rotate(-5deg) scale(1.02);
+  }
+}
+
+.animate-gullak-shake-3s {
+  display: inline-flex;
+  transform-origin: center bottom;
+  animation: gullak-shake-3s 3.6s ease-in-out infinite;
+}
+
+.animate-gullak-shake-3s:hover {
+  animation-play-state: paused;
+}

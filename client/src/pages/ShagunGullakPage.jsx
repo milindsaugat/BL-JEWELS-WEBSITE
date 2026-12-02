@@ -242,9 +242,9 @@ export const ShagunGullakPage = () => {
                   1
                 </span>
                 <div>
-                  <h4 className="font-bold text-stone-900 text-sm">Enroll &amp; Pay Monthly</h4>
+                  <h4 className="font-bold text-stone-900 text-sm">Complete KYC &amp; Get Verified (24–48 Hrs)</h4>
                   <p className="text-xs text-stone-600 mt-1">
-                    Register with KYC &amp; Nominee details to receive your unique Gullak ID. Pay 10 fixed monthly installments online or via Click to Pay.
+                    Submit your Aadhaar (Front &amp; Back), PAN Card, Address &amp; Nominee KYC documents. Once verified in 24–48 hours, receive an approval email to pay your 1st installment &amp; unlock your 10+1 track.
                   </p>
                 </div>
               </div>

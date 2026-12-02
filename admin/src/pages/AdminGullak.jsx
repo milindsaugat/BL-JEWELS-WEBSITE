@@ -22,16 +22,55 @@ import {
   X,
   IndianRupee,
   ExternalLink,
+  FileText,
+  ZoomIn,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { gullakService, uploadService } from '../services/api';
 import { GullakIcon } from '../components/GullakIcon';
+
+const isPdfUrl = (url = '') => /\.pdf(\?|$)/i.test(String(url || ''));
+
+const KycDocThumb = ({ label, url, onPreview }) => {
+  if (!url) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => onPreview({ label, url })}
+      className="group relative flex flex-col bg-white border border-stone-200 hover:border-[#930303] rounded-xl overflow-hidden text-left cursor-pointer transition-all"
+    >
+      <div className="h-20 w-full bg-stone-50 flex items-center justify-center overflow-hidden relative">
+        {isPdfUrl(url) ? (
+          <div className="flex flex-col items-center gap-0.5 text-stone-700">
+            <FileText size={20} className="text-[#930303]" />
+            <span className="text-[9px] font-bold">PDF</span>
+          </div>
+        ) : (
+          <img
+            src={url}
+            alt={label}
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+          />
+        )}
+        <span className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
+          <ZoomIn size={14} className="text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+        </span>
+      </div>
+      <div className="px-2 py-1 text-[10px] font-bold text-[#930303] truncate border-t border-stone-100">
+        {label}
+      </div>
+    </button>
+  );
+};
 
 const formatINR = (val) => `₹${Number(val || 0).toLocaleString('en-IN')}`;
 const formatDate = (d) =>
   d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 
 const STATUS_PILLS = {
+  pending_kyc_verification: 'bg-amber-50 text-amber-800 border-amber-200',
+  awaiting_first_payment: 'bg-blue-50 text-blue-700 border-blue-200',
+  kyc_rejected: 'bg-red-50 text-red-700 border-red-200',
   active: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   matured: 'bg-amber-50 text-amber-800 border-amber-200',
   early_redeemed: 'bg-purple-50 text-purple-800 border-purple-200',
@@ -65,6 +104,7 @@ export const AdminGullak = () => {
 
   // Detail Modal
   const [selectedPlan, setSelectedPlan] = useState(null);
+  const [previewDoc, setPreviewDoc] = useState(null);
   const [planLoading, setPlanLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [kycRejectReason, setKycRejectReason] = useState('');
@@ -506,6 +546,9 @@ export const AdminGullak = () => {
                 className="px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs font-medium text-stone-700"
               >
                 <option value="all">All Statuses</option>
+                <option value="pending_kyc_verification">Pending KYC (24–48h Review)</option>
+                <option value="awaiting_first_payment">KYC Verified (Awaiting 1st Pay)</option>
+                <option value="kyc_rejected">KYC Rejected</option>
                 <option value="active">Active</option>
                 <option value="matured">Matured</option>
                 <option value="early_redeemed">Early Redeemed</option>
@@ -1083,30 +1126,57 @@ export const AdminGullak = () => {
                       <p><strong>Name:</strong> {selectedPlan.subscriberDetails?.fullName}</p>
                       <p><strong>Phone:</strong> {selectedPlan.subscriberDetails?.phone} &bull; <strong>Email:</strong> {selectedPlan.subscriberDetails?.email}</p>
                       <p><strong>DOB:</strong> {formatDate(selectedPlan.subscriberDetails?.dob)} (18+ &amp; Resident Indian)</p>
-                      <p><strong>ID Proof:</strong> {selectedPlan.subscriberDetails?.idProofType?.toUpperCase()} — {selectedPlan.subscriberDetails?.idProofNumber || 'Not submitted yet'}</p>
-                      <p className="text-[11px] text-stone-500">KYC 30-Day Deadline: {formatDate(selectedPlan.subscriberDetails?.kycDueDate)}</p>
-
-                      {selectedPlan.subscriberDetails?.idProofUrl && (
-                        <a
-                          href={selectedPlan.subscriberDetails.idProofUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[#930303] font-semibold hover:underline pt-1"
-                        >
-                          <ExternalLink size={12} /> View Uploaded ID Document
-                        </a>
+                      <p>
+                        <strong>Aadhaar No.:</strong>{' '}
+                        <span className="font-mono">{selectedPlan.subscriberDetails?.aadhaarNumber || selectedPlan.subscriberDetails?.idProofNumber || 'Not submitted'}</span>
+                        {' '}&bull;{' '}
+                        <strong>PAN No.:</strong>{' '}
+                        <span className="font-mono">{selectedPlan.subscriberDetails?.panNumber || 'Not submitted'}</span>
+                      </p>
+                      {selectedPlan.subscriberDetails?.address?.addressLine && (
+                        <p>
+                          <strong>Address:</strong> {selectedPlan.subscriberDetails.address.addressLine}, {selectedPlan.subscriberDetails.address.city}, {selectedPlan.subscriberDetails.address.state} — <strong>{selectedPlan.subscriberDetails.address.pincode}</strong>
+                        </p>
                       )}
+
+                      <div className="grid grid-cols-3 gap-2 pt-1.5">
+                        <KycDocThumb
+                          label="Aadhaar Front"
+                          url={selectedPlan.subscriberDetails?.aadhaarFrontUrl}
+                          onPreview={setPreviewDoc}
+                        />
+                        <KycDocThumb
+                          label="Aadhaar Back"
+                          url={selectedPlan.subscriberDetails?.aadhaarBackUrl}
+                          onPreview={setPreviewDoc}
+                        />
+                        <KycDocThumb
+                          label="PAN Card"
+                          url={selectedPlan.subscriberDetails?.panCardUrl}
+                          onPreview={setPreviewDoc}
+                        />
+                        {!selectedPlan.subscriberDetails?.aadhaarFrontUrl && selectedPlan.subscriberDetails?.idProofUrl && (
+                          <KycDocThumb
+                            label="Uploaded ID"
+                            url={selectedPlan.subscriberDetails.idProofUrl}
+                            onPreview={setPreviewDoc}
+                          />
+                        )}
+                      </div>
 
                       {selectedPlan.subscriberDetails?.kycStatus !== 'verified' && (
                         <div className="pt-2 border-t border-stone-200 space-y-2">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <button
                               type="button"
                               disabled={busy}
                               onClick={() => handleKycDecision('verified')}
                               className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                             >
-                              <CheckCircle2 size={13} /> Verify KYC
+                              <CheckCircle2 size={13} />{' '}
+                              {selectedPlan.paidCount === 0
+                                ? 'Verify KYC & Send Payment Email'
+                                : 'Verify KYC'}
                             </button>
                             <button
                               type="button"
@@ -1132,11 +1202,42 @@ export const AdminGullak = () => {
                       <div className="p-4 rounded-xl bg-[#FAF7F2] border border-stone-200 space-y-1.5 text-xs">
                         <div className="font-bold text-stone-900 flex items-center gap-1.5">
                           <Lock size={13} className="text-[#930303]" />
-                          Nominee Details (Locked for Succession)
+                          Nominee Details &amp; KYC (Locked for Succession)
                         </div>
-                        <p><strong>Nominee Name:</strong> {selectedPlan.nomineeDetails?.name}</p>
-                        <p><strong>Relationship:</strong> {selectedPlan.nomineeDetails?.relationship}</p>
-                        <p><strong>Contact:</strong> {selectedPlan.nomineeDetails?.phone}</p>
+                        <p><strong>Nominee Name:</strong> {selectedPlan.nomineeDetails?.name} &bull; <strong>Relation:</strong> {selectedPlan.nomineeDetails?.relationship}</p>
+                        <p>
+                          <strong>Contact:</strong> {selectedPlan.nomineeDetails?.phone}
+                          {selectedPlan.nomineeDetails?.email && ` • ${selectedPlan.nomineeDetails.email}`}
+                        </p>
+                        <p>
+                          <strong>Nominee Aadhaar:</strong>{' '}
+                          <span className="font-mono">{selectedPlan.nomineeDetails?.aadhaarNumber || selectedPlan.nomineeDetails?.idNumber || 'Not submitted'}</span>
+                          {' '}&bull;{' '}
+                          <strong>PAN:</strong>{' '}
+                          <span className="font-mono">{selectedPlan.nomineeDetails?.panNumber || 'Not submitted'}</span>
+                        </p>
+                        {selectedPlan.nomineeDetails?.address?.addressLine && (
+                          <p>
+                            <strong>Address:</strong> {selectedPlan.nomineeDetails.address.addressLine}, {selectedPlan.nomineeDetails.address.city}, {selectedPlan.nomineeDetails.address.state} — <strong>{selectedPlan.nomineeDetails.address.pincode}</strong>
+                          </p>
+                        )}
+                        <div className="grid grid-cols-3 gap-2 pt-1.5">
+                          <KycDocThumb
+                            label="Nominee Aadhaar Front"
+                            url={selectedPlan.nomineeDetails?.aadhaarFrontUrl}
+                            onPreview={setPreviewDoc}
+                          />
+                          <KycDocThumb
+                            label="Nominee Aadhaar Back"
+                            url={selectedPlan.nomineeDetails?.aadhaarBackUrl}
+                            onPreview={setPreviewDoc}
+                          />
+                          <KycDocThumb
+                            label="Nominee PAN Card"
+                            url={selectedPlan.nomineeDetails?.panCardUrl}
+                            onPreview={setPreviewDoc}
+                          />
+                        </div>
                         {selectedPlan.voucherCode && (
                           <div className="mt-2 p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900">
                             <strong>Issued Voucher:</strong> <span className="font-mono">{selectedPlan.voucherCode}</span> ({formatINR(selectedPlan.voucherValue)}, valid till {formatDate(selectedPlan.voucherExpiresAt)})
@@ -1400,6 +1501,49 @@ export const AdminGullak = () => {
               <pre className="p-3 bg-stone-900 text-stone-100 rounded-xl text-[11px] overflow-x-auto max-h-96">
                 {JSON.stringify(selectedTrace.snapshot, null, 2)}
               </pre>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* INLINE DOCUMENT LIGHTBOX PREVIEW */}
+      {previewDoc &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[10020] flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs"
+            onClick={() => setPreviewDoc(null)}
+          >
+            <div
+              className="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-stone-200"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between px-4 py-3 border-b border-stone-200 bg-[#FAF7F2]">
+                <span className="text-xs font-bold text-stone-900">{previewDoc.label} — KYC Document Preview</span>
+                <div className="flex items-center gap-2">
+                  <a
+                    href={previewDoc.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-2.5 py-1 bg-white border border-stone-200 rounded-lg text-[11px] font-semibold text-stone-700 hover:text-[#930303] inline-flex items-center gap-1"
+                  >
+                    <ExternalLink size={12} /> Open Tab
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDoc(null)}
+                    className="p-1 text-stone-500 hover:text-stone-900 cursor-pointer"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              </div>
+              <div className="flex-1 overflow-auto bg-stone-900/95 flex items-center justify-center p-4">
+                {isPdfUrl(previewDoc.url) ? (
+                  <iframe src={previewDoc.url} title={previewDoc.label} className="w-full h-[72vh] rounded-lg bg-white" />
+                ) : (
+                  <img src={previewDoc.url} alt={previewDoc.label} className="max-w-full max-h-[75vh] object-contain rounded-lg" />
+                )}
+              </div>
             </div>
           </div>,
           document.body
