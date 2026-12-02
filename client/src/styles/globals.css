@@ -697,3 +697,83 @@
 .group:hover .gullak-swap-icon .gullak-img-hover {
   opacity: 1;
 }
+
+/* ── Shagun Gullak 3-Step Animated Timeline Line & Orbit Halo ────────────── */
+@keyframes gullak-line-flow {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0.25;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(260%);
+    opacity: 0.25;
+  }
+}
+
+@keyframes gullak-step-node-glow {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(147, 3, 3, 0), 0 4px 12px rgba(147, 3, 3, 0.16);
+    transform: scale(1);
+  }
+  20% {
+    box-shadow: 0 0 0 7px rgba(201, 164, 74, 0.28), 0 6px 18px rgba(147, 3, 3, 0.3);
+    transform: scale(1.08);
+  }
+  40% {
+    box-shadow: 0 0 0 0 rgba(201, 164, 74, 0), 0 4px 12px rgba(147, 3, 3, 0.16);
+    transform: scale(1);
+  }
+}
+
+@keyframes gullak-orbit-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.gullak-line-beam {
+  background: linear-gradient(
+    180deg,
+    rgba(201, 164, 74, 0) 0%,
+    #C9A44A 35%,
+    #930303 65%,
+    rgba(147, 3, 3, 0) 100%
+  );
+  animation: gullak-line-flow 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.gullak-step-node-1 {
+  animation: gullak-step-node-glow 3.6s ease-in-out infinite 0s;
+}
+.gullak-step-node-2 {
+  animation: gullak-step-node-glow 3.6s ease-in-out infinite 1.15s;
+}
+.gullak-step-node-3 {
+  animation: gullak-step-node-glow 3.6s ease-in-out infinite 2.3s;
+}
+
+.gullak-orbit-ring {
+  animation: gullak-orbit-spin 26s linear infinite;
+}
+
+@keyframes gullak-branch-dash {
+  from {
+    stroke-dashoffset: 48;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.gullak-branch-flow {
+  animation: gullak-branch-dash 1.8s linear infinite;
+}

@@ -802,6 +802,21 @@ export const AdminGullak = () => {
             </label>
           </div>
 
+          <div className="p-3.5 rounded-xl bg-amber-50/75 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <label className="inline-flex items-center gap-2 font-semibold text-stone-800 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={cmsDraft.heroBannerImageOnly !== false}
+                onChange={(e) => setCmsDraft({ ...cmsDraft, heroBannerImageOnly: e.target.checked })}
+                className="accent-[#930303] w-4 h-4"
+              />
+              <span>Show Banner Image Only (Full 100% Clarity • No Text Overlay on Banner)</span>
+            </label>
+            <span className="text-[11px] text-amber-900">
+              When checked and a banner image is uploaded, only the clear image is displayed without title/subtitle text over it.
+            </span>
+          </div>
+
           {/* Hero Banner Upload */}
           <div className="grid md:grid-cols-2 gap-5">
             <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-stone-200 space-y-3">

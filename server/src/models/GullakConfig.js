@@ -128,6 +128,10 @@ const gullakConfigSchema = new mongoose.Schema(
       default: '',
       trim: true,
     },
+    heroBannerImageOnly: {
+      type: Boolean,
+      default: true,
+    },
     ctaText: {
       type: String,
       default: 'START NOW',

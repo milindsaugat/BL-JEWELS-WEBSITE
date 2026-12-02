@@ -17,6 +17,7 @@ import {
 } from '../components/gullak/GullakIcons';
 import { GullakEnrollModal } from '../components/gullak/GullakEnrollModal';
 import { GullakQuickPayModal } from '../components/gullak/GullakQuickPayModal';
+import { GullakHowItWorks } from '../components/gullak/GullakHowItWorks';
 
 const formatINR = (val) => `₹${Number(val || 0).toLocaleString('en-IN')}`;
 
@@ -103,90 +104,165 @@ export const ShagunGullakPage = () => {
     setEnrollOpen(true);
   };
 
+  const hasBannerImage = Boolean(config?.heroBannerImage || config?.heroMobileBannerImage);
+  const desktopBannerUrl = config?.heroBannerImage || config?.heroMobileBannerImage || '';
+  const mobileBannerUrl = config?.heroMobileBannerImage || config?.heroBannerImage || '';
+  const showImageOnlyHero = hasBannerImage && config?.heroBannerImageOnly !== false;
+
   return (
     <div className="bg-[#FAF7F2] text-stone-900">
       {/* 1. HERO SECTION */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#FBF4EE] via-[#F7E8E4] to-[#FAF3E6] border-b border-stone-200">
-        {config?.heroBannerImage && (
-          <img
-            src={config.heroBannerImage}
-            alt="Shagun Gullak Hero"
-            className="hidden md:block absolute inset-0 w-full h-full object-cover opacity-20 pointer-events-none"
-          />
-        )}
-        {config?.heroMobileBannerImage && (
-          <img
-            src={config.heroMobileBannerImage}
-            alt="Shagun Gullak Mobile Hero"
-            className="md:hidden absolute inset-0 w-full h-full object-cover opacity-20 pointer-events-none"
-          />
-        )}
-
-        <div className="container-bl relative z-10 py-10 sm:py-14">
-          <div className="max-w-4xl mx-auto text-center space-y-4">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/85 border border-[#C9A44A]/40 text-[#930303] text-[11px] font-bold tracking-widest uppercase shadow-2xs">
-              <ShagunGullakLogoIcon size={18} />
-              <span>{config?.heroBadgeText || '10+1 MONTHLY JEWELLERY PLAN'}</span>
-            </div>
-
-            <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold text-[#1C1410] tracking-tight">
-              {config?.heroTitle || 'Shagun Gullak'}
-              <span className="block text-xl sm:text-2xl font-normal text-[#930303] mt-2">
-                Pay 10 installments, get <strong className="font-bold">100% off</strong> on your 11th installment*
-              </span>
-            </h1>
-
-            <p className="text-xs sm:text-sm text-stone-600 max-w-2xl mx-auto leading-relaxed">
-              {config?.heroSubtitle ||
-                'Plan ahead for weddings, festivals & cherished milestones. Earn up to 100% special discount on the 11th month towards BIS 916 hallmark gold & diamond jewellery.'}
-            </p>
-            <p className="text-[11px] text-stone-500">*Redeemable from 6th month onwards</p>
+      {showImageOnlyHero ? (
+        <section className="bg-gradient-to-b from-[#FAF7F2] to-[#F7ECE4] border-b border-stone-200">
+          {/* Pure full-clarity Hero Banner Image (No opacity fade, No overlaid text) */}
+          <div className="w-full overflow-hidden">
+            {desktopBannerUrl && (
+              <img
+                src={desktopBannerUrl}
+                alt="Shagun Gullak Banner"
+                className="hidden md:block w-full h-auto max-h-[500px] object-cover opacity-100"
+              />
+            )}
+            {mobileBannerUrl && (
+              <img
+                src={mobileBannerUrl}
+                alt="Shagun Gullak Banner"
+                className="md:hidden w-full h-auto max-h-[420px] object-cover opacity-100"
+              />
+            )}
           </div>
 
-          {/* Quick Enrollment Bar (BlueStone style) */}
-          <div className="max-w-3xl mx-auto mt-7">
-            <form
-              onSubmit={handleStartNow}
-              className="bg-white p-3 sm:p-3.5 rounded-2xl shadow-lg border border-stone-200 grid sm:grid-cols-[1fr_1fr_auto] gap-2.5 items-center"
-            >
-              <input
-                type="number"
-                min={minAmt}
-                step={stepAmt}
-                value={quickAmount}
-                onChange={(e) => setQuickAmount(e.target.value)}
-                placeholder={`Monthly Amount (Min ₹${minAmt})`}
-                className="w-full px-4 py-3 bg-stone-50 border border-stone-200 rounded-xl text-xs sm:text-sm font-semibold text-stone-900 focus:outline-none focus:border-[#930303]"
-              />
-              <input
-                type="tel"
-                value={quickPhone}
-                onChange={(e) => setQuickPhone(e.target.value)}
-                placeholder="Mobile Number (10 digits)"
-                className="w-full px-4 py-3 bg-stone-50 border border-stone-200 rounded-xl text-xs sm:text-sm text-stone-900 focus:outline-none focus:border-[#930303]"
-              />
-              <button
-                type="submit"
-                className="px-7 py-3.5 bg-[#930303] hover:bg-[#7A0303] text-white rounded-xl text-xs sm:text-sm font-bold tracking-wider uppercase cursor-pointer shadow-sm transition-colors"
+          {/* Quick Enrollment Bar neatly docked below banner image */}
+          <div className="container-bl py-6 sm:py-8">
+            <div className="max-w-3xl mx-auto">
+              <form
+                onSubmit={handleStartNow}
+                className="bg-white p-3 sm:p-3.5 rounded-2xl shadow-lg border border-stone-200 grid sm:grid-cols-[1fr_1fr_auto] gap-2.5 items-center"
               >
-                {config?.ctaText || 'START NOW'}
-              </button>
-            </form>
-            {quickError && <p className="text-xs text-red-700 mt-1.5 text-center font-medium">{quickError}</p>}
+                <input
+                  type="number"
+                  min={minAmt}
+                  step={stepAmt}
+                  value={quickAmount}
+                  onChange={(e) => setQuickAmount(e.target.value)}
+                  placeholder={`Monthly Amount (Min ₹${minAmt})`}
+                  className="w-full px-4 py-3 bg-stone-50 border border-stone-200 rounded-xl text-xs sm:text-sm font-semibold text-stone-900 focus:outline-none focus:border-[#930303]"
+                />
+                <input
+                  type="tel"
+                  value={quickPhone}
+                  onChange={(e) => setQuickPhone(e.target.value)}
+                  placeholder="Mobile Number (10 digits)"
+                  className="w-full px-4 py-3 bg-stone-50 border border-stone-200 rounded-xl text-xs sm:text-sm text-stone-900 focus:outline-none focus:border-[#930303]"
+                />
+                <button
+                  type="submit"
+                  className="px-7 py-3.5 bg-[#930303] hover:bg-[#7A0303] text-white rounded-xl text-xs sm:text-sm font-bold tracking-wider uppercase cursor-pointer shadow-sm transition-colors"
+                >
+                  {config?.ctaText || 'START NOW'}
+                </button>
+              </form>
+              {quickError && <p className="text-xs text-red-700 mt-1.5 text-center font-medium">{quickError}</p>}
 
-            <div className="text-center sm:text-right mt-3 text-xs text-stone-700">
-              Want to pay your Shagun Gullak Installment?{' '}
-              <button
-                type="button"
-                onClick={() => setQuickPayOpen(true)}
-                className="font-bold text-[#930303] underline hover:text-[#7A0303] cursor-pointer"
-              >
-                Click to Pay
-              </button>
+              <div className="text-center sm:text-right mt-3 text-xs text-stone-700">
+                Want to pay your Shagun Gullak Installment?{' '}
+                <button
+                  type="button"
+                  onClick={() => setQuickPayOpen(true)}
+                  className="font-bold text-[#930303] underline hover:text-[#7A0303] cursor-pointer"
+                >
+                  Click to Pay
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      ) : (
+        <section className="relative overflow-hidden bg-gradient-to-br from-[#FBF4EE] via-[#F7E8E4] to-[#FAF3E6] border-b border-stone-200">
+          {desktopBannerUrl && (
+            <img
+              src={desktopBannerUrl}
+              alt="Shagun Gullak Hero"
+              className="hidden md:block absolute inset-0 w-full h-full object-cover opacity-100 pointer-events-none"
+            />
+          )}
+          {mobileBannerUrl && (
+            <img
+              src={mobileBannerUrl}
+              alt="Shagun Gullak Mobile Hero"
+              className="md:hidden absolute inset-0 w-full h-full object-cover opacity-100 pointer-events-none"
+            />
+          )}
+
+          <div className="container-bl relative z-10 py-10 sm:py-14">
+            <div className="max-w-4xl mx-auto text-center space-y-4">
+              {config?.heroBadgeText && (
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/90 border border-[#C9A44A]/40 text-[#930303] text-[11px] font-bold tracking-widest uppercase shadow-2xs">
+                  <ShagunGullakLogoIcon size={18} />
+                  <span>{config.heroBadgeText}</span>
+                </div>
+              )}
+
+              <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold text-[#1C1410] tracking-tight">
+                {config?.heroTitle || 'Shagun Gullak'}
+                <span className="block text-xl sm:text-2xl font-normal text-[#930303] mt-2">
+                  Pay 10 installments, get <strong className="font-bold">100% off</strong> on your 11th installment*
+                </span>
+              </h1>
+
+              {config?.heroSubtitle && (
+                <p className="text-xs sm:text-sm text-stone-700 max-w-2xl mx-auto leading-relaxed">
+                  {config.heroSubtitle}
+                </p>
+              )}
+              <p className="text-[11px] text-stone-600">*Redeemable from 6th month onwards</p>
+            </div>
+
+            {/* Quick Enrollment Bar */}
+            <div className="max-w-3xl mx-auto mt-7">
+              <form
+                onSubmit={handleStartNow}
+                className="bg-white p-3 sm:p-3.5 rounded-2xl shadow-lg border border-stone-200 grid sm:grid-cols-[1fr_1fr_auto] gap-2.5 items-center"
+              >
+                <input
+                  type="number"
+                  min={minAmt}
+                  step={stepAmt}
+                  value={quickAmount}
+                  onChange={(e) => setQuickAmount(e.target.value)}
+                  placeholder={`Monthly Amount (Min ₹${minAmt})`}
+                  className="w-full px-4 py-3 bg-stone-50 border border-stone-200 rounded-xl text-xs sm:text-sm font-semibold text-stone-900 focus:outline-none focus:border-[#930303]"
+                />
+                <input
+                  type="tel"
+                  value={quickPhone}
+                  onChange={(e) => setQuickPhone(e.target.value)}
+                  placeholder="Mobile Number (10 digits)"
+                  className="w-full px-4 py-3 bg-stone-50 border border-stone-200 rounded-xl text-xs sm:text-sm text-stone-900 focus:outline-none focus:border-[#930303]"
+                />
+                <button
+                  type="submit"
+                  className="px-7 py-3.5 bg-[#930303] hover:bg-[#7A0303] text-white rounded-xl text-xs sm:text-sm font-bold tracking-wider uppercase cursor-pointer shadow-sm transition-colors"
+                >
+                  {config?.ctaText || 'START NOW'}
+                </button>
+              </form>
+              {quickError && <p className="text-xs text-red-700 mt-1.5 text-center font-medium">{quickError}</p>}
+
+              <div className="text-center sm:text-right mt-3 text-xs text-stone-700">
+                Want to pay your Shagun Gullak Installment?{' '}
+                <button
+                  type="button"
+                  onClick={() => setQuickPayOpen(true)}
+                  className="font-bold text-[#930303] underline hover:text-[#7A0303] cursor-pointer"
+                >
+                  Click to Pay
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* 2. WHY SHAGUN GULLAK? */}
       <section className="py-12 sm:py-16 bg-white border-b border-stone-200">
@@ -226,54 +302,8 @@ export const ShagunGullakPage = () => {
         </div>
       </section>
 
-      {/* 3. HOW DOES IT WORK? (3 EASY STEPS) */}
-      <section className="py-12 sm:py-16 bg-[#FAF7F2] border-b border-stone-200">
-        <div className="container-bl max-w-5xl">
-          <div className="grid md:grid-cols-[1fr_1.4fr] gap-8 items-center">
-            <div className="w-64 h-64 sm:w-72 sm:h-72 mx-auto rounded-full bg-white border-2 border-[#C9A44A]/40 shadow-md flex flex-col items-center justify-center p-8 text-center">
-              <ShagunGullakLogoIcon size={36} className="text-[#930303] mb-2" />
-              <p className="font-display text-3xl font-bold text-[#930303]">3 easy steps</p>
-              <p className="text-xs text-stone-600 mt-1.5">to own the hallmarked jewellery your heart desires</p>
-            </div>
-
-            <div className="space-y-5">
-              <div className="bg-white p-5 rounded-2xl border border-stone-200 flex items-start gap-4">
-                <span className="w-8 h-8 rounded-full bg-[#930303] text-white font-bold text-xs flex items-center justify-center shrink-0">
-                  1
-                </span>
-                <div>
-                  <h4 className="font-bold text-stone-900 text-sm">Complete KYC &amp; Get Verified (24–48 Hrs)</h4>
-                  <p className="text-xs text-stone-600 mt-1">
-                    Submit your Aadhaar (Front &amp; Back), PAN Card, Address &amp; Nominee KYC documents. Once verified in 24–48 hours, receive an approval email to pay your 1st installment &amp; unlock your 10+1 track.
-                  </p>
-                </div>
-              </div>
-              <div className="bg-white p-5 rounded-2xl border border-stone-200 flex items-start gap-4">
-                <span className="w-8 h-8 rounded-full bg-[#930303] text-white font-bold text-xs flex items-center justify-center shrink-0">
-                  2
-                </span>
-                <div>
-                  <h4 className="font-bold text-stone-900 text-sm">Unlock Special Discounts</h4>
-                  <p className="text-xs text-stone-600 mt-1">
-                    On 11th month maturity, receive a 100% installment bonus voucher (valid 7 months). Early redemption available from 6th month onwards.
-                  </p>
-                </div>
-              </div>
-              <div className="bg-white p-5 rounded-2xl border border-stone-200 flex items-start gap-4">
-                <span className="w-8 h-8 rounded-full bg-[#930303] text-white font-bold text-xs flex items-center justify-center shrink-0">
-                  3
-                </span>
-                <div>
-                  <h4 className="font-bold text-stone-900 text-sm">Happy Jewellery Shopping!</h4>
-                  <p className="text-xs text-stone-600 mt-1">
-                    Apply your auto-issued voucher directly at BL Jewels Checkout on diamond studded, gemstone, plain gold &amp; preset solitaire jewellery.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+      {/* 3. HOW DOES IT WORK? (3 EASY STEPS — L-BRANCH ANIMATED COMPONENT) */}
+      <GullakHowItWorks />
 
       {/* 4. INTERACTIVE SHAGUN GULLAK CALCULATOR */}
       <section className="py-12 sm:py-16 bg-white border-b border-stone-200">
