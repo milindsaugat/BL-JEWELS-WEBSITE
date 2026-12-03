@@ -19,9 +19,18 @@
 
   html {
     scroll-padding-top: 9.5rem;
-    scrollbar-gutter: stable;
     overscroll-behavior-y: none;
-    overflow-y: auto !important;
+  }
+
+  @media (min-width: 768px) {
+    html {
+      scrollbar-gutter: stable;
+    }
+  }
+
+  a, button, [role="button"] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
 
   :root {
@@ -40,7 +49,7 @@
     font-family: 'DM Sans', system-ui, -apple-system, sans-serif !important;
     font-feature-settings: 'tnum' 1, 'lnum' 1;
     font-variant-numeric: tabular-nums lining-nums;
-    overflow-y: visible !important;
+    -webkit-overflow-scrolling: touch;
   }
 
   #root {
@@ -689,14 +698,22 @@
   transition: opacity 0.15s ease;
 }
 
-.gullak-swap-icon:hover .gullak-img-normal,
-.group:hover .gullak-swap-icon .gullak-img-normal {
-  opacity: 0;
+@media (hover: hover) and (pointer: fine) {
+  .gullak-swap-icon:hover .gullak-img-normal,
+  .group:hover .gullak-swap-icon .gullak-img-normal {
+    opacity: 0;
+  }
+
+  .gullak-swap-icon:hover .gullak-img-hover,
+  .group:hover .gullak-swap-icon .gullak-img-hover {
+    opacity: 1;
+  }
 }
 
-.gullak-swap-icon:hover .gullak-img-hover,
-.group:hover .gullak-swap-icon .gullak-img-hover {
-  opacity: 1;
+@media (hover: none) {
+  .animate-gullak-shake-3s {
+    animation: none !important;
+  }
 }
 
 .bg-\[\#930303\] .gullak-swap-icon img {

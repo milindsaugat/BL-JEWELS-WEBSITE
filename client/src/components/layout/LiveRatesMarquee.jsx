@@ -22,6 +22,7 @@ export const LiveRatesMarquee = ({ initialRates = null }) => {
     let timeoutId = null;
 
     const fetchRates = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       rateService.getLiveRates()
         .then((res) => {
           if (!isMounted || !res?.success) return;
@@ -53,10 +54,12 @@ export const LiveRatesMarquee = ({ initialRates = null }) => {
         .catch(() => {});
     };
 
-    fetchRates();
+    if (!initialRates) {
+      fetchRates();
+    }
 
-    // High frequency live ticker sync (every 3.5 seconds)
-    const intervalId = setInterval(fetchRates, 3500);
+    // Balanced background ticker sync (every 30s when tab active, avoids main-thread & network flood)
+    const intervalId = setInterval(fetchRates, 30000);
 
     return () => {
       isMounted = false;

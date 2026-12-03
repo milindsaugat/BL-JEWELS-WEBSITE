@@ -49,19 +49,24 @@ export const Navbar = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Concurrent fast fetch for bullion rates, categories, settings & product articles
+  // Concurrent fast fetch for categories, settings & desktop-only header extras
   useEffect(() => {
     let active = true;
-    rateService.getLiveRates().then((data) => {
-      const rate = data?.goldRates?.find((item) => item.label?.includes('22KT'));
-      if (active && rate?.rate) {
-        if (rate.rate === 'Not Available' || data?.ratesAvailable === false) {
-          setLiveGoldPrice('Not Available');
-        } else {
-          setLiveGoldPrice(rate.rate + '/g');
+    const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 1024;
+    const isXl = typeof window !== 'undefined' && window.innerWidth >= 1280;
+
+    if (isXl) {
+      rateService.getLiveRates().then((data) => {
+        const rate = data?.goldRates?.find((item) => item.label?.includes('22KT'));
+        if (active && rate?.rate) {
+          if (rate.rate === 'Not Available' || data?.ratesAvailable === false) {
+            setLiveGoldPrice('Not Available');
+          } else {
+            setLiveGoldPrice(rate.rate + '/g');
+          }
         }
-      }
-    }).catch(() => {});
+      }).catch(() => {});
+    }
 
     categoryService.getCategories().then((data) => {
       if (active && data?.categories) {
@@ -75,11 +80,13 @@ export const Navbar = () => {
       }
     }).catch(() => {});
 
-    productService.getProducts({ limit: 100 }).then((data) => {
-      if (active && data?.products) {
-        setDbProducts(data.products);
-      }
-    }).catch(() => {});
+    if (isDesktop) {
+      productService.getProducts({ limit: 40 }).then((data) => {
+        if (active && data?.products) {
+          setDbProducts(data.products);
+        }
+      }).catch(() => {});
+    }
 
     return () => { active = false; };
   }, []);
@@ -101,7 +108,7 @@ export const Navbar = () => {
     return () => {
       mounted = false;
     };
-  }, [isAuthenticated, location.pathname]);
+  }, [isAuthenticated]);
 
   const cartCount = getItemCount();
   const wishlistCount = wishlist?.length || 0;
@@ -555,9 +562,9 @@ export const Navbar = () => {
 
   return (
     <header
-      className={`sticky top-0 z-40 transition-all duration-300 print:hidden ${
+      className={`sticky top-0 z-40 transition-shadow duration-200 print:hidden ${
         isScrolled
-          ? 'bg-white/95 backdrop-blur-md shadow-sm border-b border-stone-200'
+          ? 'bg-white md:bg-white/95 md:backdrop-blur-md shadow-sm border-b border-stone-200'
           : 'bg-white border-b border-stone-200'
       }`}
     >

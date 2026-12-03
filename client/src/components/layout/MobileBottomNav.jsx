@@ -23,28 +23,32 @@ export const MobileBottomNav = () => {
     location.pathname.startsWith('/auth');
 
   const navLinkClass = (active) =>
-    `flex flex-col items-center justify-center gap-0.5 py-1.5 relative transition-colors ${
+    `flex flex-col items-center justify-center gap-1 py-1.5 relative transition-colors ${
       active ? 'text-[#930303] font-semibold' : 'text-stone-600 hover:text-[#930303]'
     }`;
+
+  const iconSlotClass = 'h-7 w-7 relative flex items-center justify-center shrink-0';
 
   return (
     <nav
       aria-label="Mobile bottom navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-stone-200/90 shadow-[0_-6px_22px_rgba(28,20,16,0.08)] print:hidden pb-[env(safe-area-inset-bottom)]"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-stone-200/90 shadow-[0_-4px_18px_rgba(28,20,16,0.08)] print:hidden pb-[env(safe-area-inset-bottom)]"
     >
       <div className="grid grid-cols-5 h-[68px] max-w-md mx-auto px-1">
         <Link to="/" className={navLinkClass(isHome)}>
           {isHome && <span className="absolute top-0 w-8 h-0.5 rounded-full bg-[#930303]" />}
-          <Home className="w-6 h-6 stroke-[1.85]" />
-          <span className="text-[11px] leading-none mt-0.5 tracking-tight">Home</span>
+          <span className={iconSlotClass}>
+            <Home className="w-6 h-6 stroke-[1.85]" />
+          </span>
+          <span className="text-[11px] leading-none tracking-tight">Home</span>
         </Link>
 
         <Link to="/shagun-gullak" className={navLinkClass(isGullak)}>
           {isGullak && <span className="absolute top-0 w-8 h-0.5 rounded-full bg-[#930303]" />}
-          <span className="h-6 flex items-center justify-center">
-            <ShagunGullakLogoIcon size={26} className="animate-gullak-shake-3s" />
+          <span className={iconSlotClass}>
+            <ShagunGullakLogoIcon size={25} className="animate-gullak-shake-3s" />
           </span>
-          <span className="text-[11px] leading-none mt-0.5 tracking-tight">Gullak</span>
+          <span className="text-[11px] leading-none tracking-tight">Gullak</span>
         </Link>
 
         <Link
@@ -52,15 +56,15 @@ export const MobileBottomNav = () => {
           className={navLinkClass(isWishlist)}
         >
           {isWishlist && <span className="absolute top-0 w-8 h-0.5 rounded-full bg-[#930303]" />}
-          <span className="relative flex items-center justify-center">
+          <span className={iconSlotClass}>
             <Heart className={`w-6 h-6 stroke-[1.85] ${isWishlist ? 'fill-[#930303]/15' : ''}`} />
             {wishlistCount > 0 && (
-              <span className="absolute -top-1.5 -right-2 min-w-[17px] h-[17px] px-1 rounded-full bg-[#930303] text-white text-[9px] font-bold flex items-center justify-center shadow-2xs">
+              <span className="absolute -top-1 -right-1.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#930303] text-white text-[9px] font-bold flex items-center justify-center shadow-2xs">
                 {wishlistCount > 99 ? '99+' : wishlistCount}
               </span>
             )}
           </span>
-          <span className="text-[11px] leading-none mt-0.5 tracking-tight">Wishlist</span>
+          <span className="text-[11px] leading-none tracking-tight">Wishlist</span>
         </Link>
 
         <button
@@ -69,15 +73,15 @@ export const MobileBottomNav = () => {
           className={`${navLinkClass(false)} cursor-pointer`}
           aria-label="Open Shopping Bag"
         >
-          <span className="relative flex items-center justify-center">
+          <span className={iconSlotClass}>
             <ShoppingBag className="w-6 h-6 stroke-[1.85]" />
             {cartCount > 0 && (
-              <span className="absolute -top-1.5 -right-2 min-w-[17px] h-[17px] px-1 rounded-full bg-[#930303] text-white text-[9px] font-bold flex items-center justify-center shadow-2xs">
+              <span className="absolute -top-1 -right-1.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#930303] text-white text-[9px] font-bold flex items-center justify-center shadow-2xs">
                 {cartCount > 99 ? '99+' : cartCount}
               </span>
             )}
           </span>
-          <span className="text-[11px] leading-none mt-0.5 tracking-tight">Bag</span>
+          <span className="text-[11px] leading-none tracking-tight">Bag</span>
         </button>
 
         <Link
@@ -85,20 +89,20 @@ export const MobileBottomNav = () => {
           className={navLinkClass(isAccount)}
         >
           {isAccount && <span className="absolute top-0 w-8 h-0.5 rounded-full bg-[#930303]" />}
-          {isAuthenticated && user?.avatar ? (
-            <span className="h-6 flex items-center justify-center">
+          <span className={iconSlotClass}>
+            {isAuthenticated && user?.avatar ? (
               <img
                 src={user.avatar}
                 alt={user?.name || 'Account'}
-                className={`w-8 h-8 rounded-full object-cover border-2 transition-transform ${
-                  isAccount ? 'border-[#930303] scale-105' : 'border-stone-300'
+                className={`w-7 h-7 rounded-full object-cover border-2 ${
+                  isAccount ? 'border-[#930303]' : 'border-stone-300'
                 }`}
               />
-            </span>
-          ) : (
-            <UserIcon className="w-7 h-7 stroke-[1.85]" />
-          )}
-          <span className="text-[11px] leading-none mt-0.5 tracking-tight">
+            ) : (
+              <UserIcon className="w-6 h-6 stroke-[1.85]" />
+            )}
+          </span>
+          <span className="text-[11px] leading-none tracking-tight">
             {isAuthenticated ? 'Account' : 'Sign In'}
           </span>
         </Link>

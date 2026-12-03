@@ -47,22 +47,22 @@ const readPublic = (path, ttl = 0) => {
 
 export const productService = {
   getProducts: (params) => api.get('/products', { params }).then(res => res.data),
-  getFeatured: () => readPublic('/products/featured'),
-  getNewArrivals: () => readPublic('/products/new-arrivals'),
-  getProductBySlug: (slug) => readPublic(`/products/${encodeURIComponent(slug)}`),
-  getProductsByIds: (ids) => ids.length ? readPublic(`/products/by-ids?ids=${ids.join(',')}`) : Promise.resolve({ products: [] }),
+  getFeatured: () => readPublic('/products/featured', 60_000),
+  getNewArrivals: () => readPublic('/products/new-arrivals', 60_000),
+  getProductBySlug: (slug) => readPublic(`/products/${encodeURIComponent(slug)}`, 30_000),
+  getProductsByIds: (ids) => ids.length ? readPublic(`/products/by-ids?ids=${ids.join(',')}`, 30_000) : Promise.resolve({ products: [] }),
   createProduct: (data) => api.post('/products', data).then(res => res.data),
   updateProduct: (id, data) => api.put(`/products/${id}`, data).then(res => res.data),
   deleteProduct: (id) => api.delete(`/products/${id}`).then(res => res.data),
 };
 
 export const categoryService = {
-  getCategories: () => readPublic('/categories'),
-  getCategoryBySlug: (slug) => api.get(`/categories/${slug}`).then(res => res.data),
+  getCategories: () => readPublic('/categories', 120_000),
+  getCategoryBySlug: (slug) => readPublic(`/categories/${slug}`, 60_000),
 };
 
 export const occasionService = {
-  getOccasions: () => readPublic('/occasions'),
+  getOccasions: () => readPublic('/occasions', 120_000),
 };
 
 export const authService = {
@@ -96,7 +96,7 @@ export const orderService = {
 
 export const couponService = {
   getCoupons: () => api.get('/coupons').then(res => res.data),
-  getPublicCoupons: () => readPublic('/coupons/public'),
+  getPublicCoupons: () => readPublic('/coupons/public', 60_000),
   validateCoupon: (data) => api.post('/coupons/validate', data).then(res => res.data),
   createCoupon: (data) => api.post('/coupons', data).then(res => res.data),
   updateCoupon: (id, data) => api.put(`/coupons/${id}`, data).then(res => res.data),
@@ -104,7 +104,7 @@ export const couponService = {
 };
 
 export const offerService = {
-  getActiveOffers: () => readPublic('/offers/active'),
+  getActiveOffers: () => readPublic('/offers/active', 60_000),
   getOffers: () => api.get('/offers').then(res => res.data),
   createOffer: (data) => api.post('/offers', data).then(res => res.data),
   updateOffer: (id, data) => api.put(`/offers/${id}`, data).then(res => res.data),
@@ -118,7 +118,7 @@ export const paymentService = {
 };
 
 export const bannerService = {
-  getBanners: () => readPublic('/banners'),
+  getBanners: () => readPublic('/banners', 120_000),
   getAllBanners: () => api.get('/banners/all').then(res => res.data),
   createBanner: (data) => api.post('/banners', data).then(res => res.data),
   updateBanner: (id, data) => api.put(`/banners/${id}`, data).then(res => res.data),
@@ -126,17 +126,17 @@ export const bannerService = {
 };
 
 export const rateService = {
-  getLiveRates: () => api.get('/rates/live', { params: { _t: Date.now() } }).then(res => res.data),
+  getLiveRates: () => shareRead('rates/live', () => api.get('/rates/live', { timeout: 15000 }).then(res => res.data), 15_000),
 };
 
 export const reviewService = {
-  getFeaturedReviews: () => readPublic('/reviews'),
+  getFeaturedReviews: () => readPublic('/reviews', 120_000),
   getProductReviews: (productId) => api.get(`/reviews/${productId}`).then(res => res.data),
   addReview: (productId, data) => api.post(`/reviews/${productId}`, data).then(res => res.data),
 };
 
 export const settingService = {
-  getSettings: () => readPublic('/settings'),
+  getSettings: () => readPublic('/settings', 120_000),
   updateSettings: (data) => api.put('/settings', data).then(res => res.data),
 };
 
@@ -147,9 +147,9 @@ export const blogService = {
     if (params.search) qs.set('search', params.search);
     if (params.limit) qs.set('limit', String(params.limit));
     const q = qs.toString();
-    return readPublic(`/blogs${q ? `?${q}` : ''}`);
+    return readPublic(`/blogs${q ? `?${q}` : ''}`, 60_000);
   },
-  getBlogBySlug: (slug) => readPublic(`/blogs/${encodeURIComponent(slug)}`),
+  getBlogBySlug: (slug) => readPublic(`/blogs/${encodeURIComponent(slug)}`, 60_000),
 };
 
 export const aiService = {
@@ -212,20 +212,14 @@ export const checkoutUploadService = {
 };
 
 export const legalService = {
-  getPublicPages: () => api.get('/legal').then(res => res.data),
-  getPageBySlug: (slug) => api.get(`/legal/${slug}`).then(res => res.data),
+  getPublicPages: () => readPublic('/legal', 120_000),
+  getPageBySlug: (slug) => readPublic(`/legal/${slug}`, 120_000),
 };
 
-export const settingsService = {
-  getSettings: () => api.get('/settings').then(res => res.data),
-};
-
-
-
-
+export const settingsService = settingService;
 
 export const gullakService = {
-  getConfig: () => api.get('/gullak/config').then((res) => res.data),
+  getConfig: () => readPublic('/gullak/config', 120_000),
   lookupById: (gullakId) =>
     api.get(`/gullak/lookup/${encodeURIComponent(String(gullakId || '').trim().toUpperCase())}`).then((res) => res.data),
   initPay: (data) => api.post('/gullak/pay/init', data).then((res) => res.data),

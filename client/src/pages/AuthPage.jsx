@@ -275,8 +275,8 @@ export const AuthPage = () => {
     <section className="bg-[#FAF7F2] px-4 py-10 sm:py-16 min-h-[calc(100vh-140px)] flex items-center justify-center">
       <div className="w-full max-w-4xl mx-auto grid md:grid-cols-12 bg-white rounded-3xl border border-stone-200/90 overflow-hidden shadow-xl">
         
-        {/* ── Left Column: Royal Heritage Brand Pillar ── */}
-        <div className="md:col-span-5 bg-gradient-to-br from-[#930303] via-[#7A0303] to-[#5C0202] text-white p-8 sm:p-10 flex flex-col justify-between relative overflow-hidden">
+        {/* ── Left Column: Royal Heritage Brand Pillar (Below Form on Mobile) ── */}
+        <div className="order-2 md:order-1 md:col-span-5 bg-gradient-to-br from-[#930303] via-[#7A0303] to-[#5C0202] text-white p-8 sm:p-10 flex flex-col justify-between relative overflow-hidden">
           <div className="absolute inset-0 bg-[radial-gradient(#C9A44A_1px,transparent_1px)] [background-size:20px_20px] opacity-10 pointer-events-none" />
           
           <div className="relative z-10 space-y-4">
@@ -308,8 +308,8 @@ export const AuthPage = () => {
           </div>
         </div>
 
-        {/* ── Right Column: Sign In / Registration / OTP / Forgot Password View ── */}
-        <div className="md:col-span-7 p-6 sm:p-10 space-y-5 bg-white flex flex-col justify-center">
+        {/* ── Right Column: Sign In / Registration / OTP / Forgot Password View (First on Mobile) ── */}
+        <div className="order-1 md:order-2 md:col-span-7 p-6 sm:p-10 space-y-5 bg-white flex flex-col justify-center">
           
           {step === 'forgot' ? (
             /* ========================================================================= */

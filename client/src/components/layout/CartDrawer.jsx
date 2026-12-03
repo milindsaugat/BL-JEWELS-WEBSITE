@@ -161,13 +161,13 @@ export const CartDrawer = () => {
     <div className="fixed inset-0 z-50 overflow-hidden">
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-charcoal/60 backdrop-blur-sm transition-opacity"
+        className="absolute inset-0 bg-charcoal/60 md:backdrop-blur-sm transition-opacity"
         onClick={closeDrawer}
       />
 
       {/* Drawer panel */}
-      <div className="absolute inset-y-0 right-0 max-w-full flex pl-10">
-        <div className="w-screen max-w-md bg-pearl shadow-2xl flex flex-col border-l border-gold-300/40">
+      <div className="fixed inset-y-0 right-0 w-full max-w-full flex justify-end pl-0 sm:pl-10">
+        <div className="w-full sm:max-w-md h-full bg-pearl shadow-2xl flex flex-col sm:border-l border-gold-300/40 pb-[env(safe-area-inset-bottom)]">
           
           {/* Header */}
           <div className="p-4 md:p-5 border-b border-border-light bg-ivory flex items-center justify-between">
@@ -351,8 +351,8 @@ export const CartDrawer = () => {
                 ) : (
                   <div className="space-y-2">
                     {/* Manual Coupon Input Form */}
-                    <form onSubmit={handleApplyForm} className="flex gap-2">
-                      <div className="relative flex-1">
+                    <form onSubmit={handleApplyForm} className="flex gap-2 min-w-0">
+                      <div className="relative flex-1 min-w-0">
                         <input
                           type="text"
                           placeholder="Enter Promo Code (e.g. SHUBH10)"

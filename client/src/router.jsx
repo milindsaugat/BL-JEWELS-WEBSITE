@@ -4,17 +4,20 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { CustomerLayout } from './layouts/CustomerLayout';
 const AdminLayout = lazy(() => import('./layouts/AdminLayout').then(module => ({ default: module.AdminLayout })));
 
-// Customer Pages
+// Core Storefront Pages (eagerly loaded for instant 1-tap navigation on mobile)
 import { Home } from './pages/Home';
-const Collection = lazy(() => import('./pages/Collection').then(module => ({ default: module.Collection })));
-const ProductDetail = lazy(() => import('./pages/ProductDetail').then(module => ({ default: module.ProductDetail })));
-const SearchPage = lazy(() => import('./pages/SearchPage').then(module => ({ default: module.SearchPage })));
-const CartPage = lazy(() => import('./pages/CartPage').then(module => ({ default: module.CartPage })));
-const CheckoutPage = lazy(() => import('./pages/CheckoutPage').then(module => ({ default: module.CheckoutPage })));
-const OrderSuccess = lazy(() => import('./pages/OrderSuccess').then(module => ({ default: module.OrderSuccess })));
-const AuthPage = lazy(() => import('./pages/AuthPage').then(module => ({ default: module.AuthPage })));
-const AccountPage = lazy(() => import('./pages/AccountPage').then(module => ({ default: module.AccountPage })));
-const WishlistPage = lazy(() => import('./pages/WishlistPage').then(module => ({ default: module.WishlistPage })));
+import { Collection } from './pages/Collection';
+import { ProductDetail } from './pages/ProductDetail';
+import { SearchPage } from './pages/SearchPage';
+import { CartPage } from './pages/CartPage';
+import { CheckoutPage } from './pages/CheckoutPage';
+import { OrderSuccess } from './pages/OrderSuccess';
+import { AuthPage } from './pages/AuthPage';
+import { AccountPage } from './pages/AccountPage';
+import { WishlistPage } from './pages/WishlistPage';
+import { ShagunGullakPage } from './pages/ShagunGullakPage';
+
+// Secondary Storefront Pages
 const AboutPage = lazy(() => import('./pages/AboutPage').then(module => ({ default: module.AboutPage })));
 const ContactPage = lazy(() => import('./pages/ContactPage').then(module => ({ default: module.ContactPage })));
 const LiveRatePage = lazy(() => import('./pages/LiveRatePage').then(module => ({ default: module.LiveRatePage })));
@@ -22,7 +25,6 @@ const BlogPage = lazy(() => import('./pages/BlogPage').then(module => ({ default
 const BlogDetailPage = lazy(() => import('./pages/BlogDetailPage').then(module => ({ default: module.BlogDetailPage })));
 const BankAccountsPage = lazy(() => import('./pages/BankAccountsPage').then(module => ({ default: module.BankAccountsPage })));
 const LegalPage = lazy(() => import('./pages/LegalPage').then(module => ({ default: module.LegalPage })));
-const ShagunGullakPage = lazy(() => import('./pages/ShagunGullakPage').then(module => ({ default: module.ShagunGullakPage })));
 
 // Admin Pages
 const AdminLogin = lazy(() => import('./pages/admin/AdminLogin').then(module => ({ default: module.AdminLogin })));
