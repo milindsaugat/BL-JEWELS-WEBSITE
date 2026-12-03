@@ -1,4 +1,3 @@
-import mongoose from 'mongoose';
 import Razorpay from 'razorpay';
 import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
@@ -11,6 +10,7 @@ import User from '../models/User.js';
 import { getDbStatus } from '../config/db.js';
 import { memoryStore } from '../config/memoryStore.js';
 import { generateTokens } from '../utils/generateToken.js';
+import { runWithOptionalTransaction } from '../utils/dbTransaction.js';
 import {
   getOrCreateGullakConfig,
   generateUniqueGullakId,
@@ -32,13 +32,20 @@ import {
   sendGullakKycSubmittedEmail,
   sendGullakKycApprovedEmail,
   sendGullakKycRejectedEmail,
+  sendGullakPlanDeletedEmail,
 } from '../services/emailService.js';
 
 const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
 const PINCODE_REGEX = /^\d{6}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const getJwtSecret = () => process.env.JWT_SECRET || 'bl_jewels_super_secret_jwt_key_2026_dev';
+const getJwtSecret = () => {
+  if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('JWT_SECRET must be set in production environment');
+  }
+  return 'bl_jewels_super_secret_jwt_key_2026_dev';
+};
 const makeOtpDigest = (email, otp) =>
   crypto
     .createHmac('sha256', getJwtSecret())
@@ -93,7 +100,7 @@ const verifyRzpSignature = (orderId, paymentId, signature) => {
       .digest('hex');
     return generated === signature;
   }
-  return true;
+  return process.env.NODE_ENV !== 'production';
 };
 
 const buildReceiptPayload = (plan, inst) => ({
@@ -311,7 +318,7 @@ export const initInstallmentPayment = async (req, res) => {
     return res.json({
       success: true,
       order: razorpayOrder,
-      key: process.env.RAZORPAY_KEY_ID || 'rzp_test_U1X7Tha64ITwiE',
+      key: process.env.RAZORPAY_KEY_ID || '',
       installmentNumber: targetInst.monthNumber,
       amount: plan.monthlyAmount,
       gullakId: plan.gullakId,
@@ -326,7 +333,6 @@ export const initInstallmentPayment = async (req, res) => {
  * Verifies installment payment atomically inside a transaction (idempotent against retries).
  */
 export const verifyInstallmentPayment = async (req, res) => {
-  const session = await mongoose.startSession();
   try {
     if (!getDbStatus()) {
       return res.status(503).json({ success: false, message: 'Database unavailable.' });
@@ -352,12 +358,19 @@ export const verifyInstallmentPayment = async (req, res) => {
     }
 
     const config = await getOrCreateGullakConfig();
+    const rzp = getRazorpayInstance();
+    let fetchedRzpOrder = null;
+    if (rzp && !String(razorpay_order_id).startsWith('order_sg_')) {
+      fetchedRzpOrder = await rzp.orders.fetch(razorpay_order_id);
+    }
+
     let receiptData = null;
     let updatedPlan = null;
     let shouldSendEmail = false;
 
-    await session.withTransaction(async () => {
-      const plan = await GullakPlan.findOne({ gullakId: String(gullakId || '').trim().toUpperCase() }).session(session);
+    await runWithOptionalTransaction(async (session) => {
+      const planQuery = GullakPlan.findOne({ gullakId: String(gullakId || '').trim().toUpperCase() });
+      const plan = session ? await planQuery.session(session) : await planQuery;
       if (!plan) throw new Error('Shagun Gullak plan not found.');
 
       // Idempotency guard: if paymentId already recorded, return existing receipt safely
@@ -366,6 +379,22 @@ export const verifyInstallmentPayment = async (req, res) => {
         updatedPlan = plan;
         receiptData = buildReceiptPayload(plan, existingPaid);
         return;
+      }
+
+      if (plan.status === 'pending_kyc_verification' || (plan.paidCount === 0 && plan.subscriberDetails?.kycStatus !== 'verified')) {
+        throw new Error('KYC verification must be approved before paying the 1st installment.');
+      }
+      if (!['active', 'awaiting_first_payment'].includes(plan.status)) {
+        throw new Error(`Installments cannot be paid while plan status is "${plan.status}".`);
+      }
+
+      if (fetchedRzpOrder) {
+        const expectedPaise = Math.round(Number(plan.monthlyAmount) * 100);
+        if (Number(fetchedRzpOrder.amount) !== expectedPaise || String(fetchedRzpOrder.notes?.gullakId || '').toUpperCase() !== plan.gullakId) {
+          throw new Error('Razorpay order amount or Gullak ID mismatch.');
+        }
+      } else if (plan.paymentLock?.orderRef && plan.paymentLock.orderRef !== razorpay_order_id) {
+        throw new Error('Payment order reference does not match active lock.');
       }
 
       const inst = monthNumber
@@ -413,7 +442,7 @@ export const verifyInstallmentPayment = async (req, res) => {
         actorName: inst.payerName || 'Subscriber',
       });
 
-      await plan.save({ session });
+      await plan.save(session ? { session } : undefined);
       updatedPlan = plan;
       receiptData = buildReceiptPayload(plan, inst);
       shouldSendEmail = true;
@@ -446,8 +475,6 @@ export const verifyInstallmentPayment = async (req, res) => {
     });
   } catch (error) {
     return res.status(400).json({ success: false, message: error.message });
-  } finally {
-    await session.endSession();
   }
 };
 
@@ -536,6 +563,7 @@ export const sendGullakEmailOtp = async (req, res) => {
       email: cleanEmail,
       emailSent,
       message: `6-digit Email OTP sent to ${cleanEmail}. Check your inbox/spam folder.`,
+      ...(process.env.NODE_ENV !== 'production' ? { otp, demoOtp: otp } : {}),
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -622,7 +650,6 @@ export const verifyGullakEmailOtp = async (req, res) => {
  * Enters 24–48 hour Admin KYC Verification queue BEFORE 1st installment payment.
  */
 export const enrollGullakPlan = async (req, res) => {
-  const session = await mongoose.startSession();
   try {
     if (!getDbStatus()) {
       return res.status(503).json({ success: false, message: 'Database unavailable.' });
@@ -777,9 +804,10 @@ export const enrollGullakPlan = async (req, res) => {
     let issuedSessionTokens = null;
 
     let createdPlan = null;
-    await session.withTransaction(async () => {
+    await runWithOptionalTransaction(async (session) => {
       if (!ownerUser || String(ownerUser.email || '').toLowerCase() !== email) {
-        ownerUser = await User.findOne({ email }).session(session);
+        const userQuery = User.findOne({ email });
+        ownerUser = session ? await userQuery.session(session) : await userQuery;
         if (!ownerUser) {
           const autoPassword = crypto.randomBytes(16).toString('hex');
           const [newCustomer] = await User.create(
@@ -794,7 +822,7 @@ export const enrollGullakPlan = async (req, res) => {
                 adminViewed: false,
               },
             ],
-            { session }
+            session ? { session } : undefined
           );
           ownerUser = newCustomer;
         }
@@ -872,11 +900,11 @@ export const enrollGullakPlan = async (req, res) => {
             ],
           },
         ],
-        { session }
+        session ? { session } : undefined
       );
 
       recalculateGullakLedger(doc, config);
-      await doc.save({ session });
+      await doc.save(session ? { session } : undefined);
       createdPlan = doc;
     });
 
@@ -913,8 +941,6 @@ export const enrollGullakPlan = async (req, res) => {
     });
   } catch (error) {
     return res.status(400).json({ success: false, message: error.message });
-  } finally {
-    await session.endSession();
   }
 };
 
@@ -950,7 +976,7 @@ export const initEnrollmentPayment = async (req, res) => {
     return res.json({
       success: true,
       order: razorpayOrder,
-      key: process.env.RAZORPAY_KEY_ID || 'rzp_test_U1X7Tha64ITwiE',
+      key: process.env.RAZORPAY_KEY_ID || '',
       amount,
     });
   } catch (error) {
@@ -964,15 +990,17 @@ export const getMyGullakPlans = async (req, res) => {
       return res.json({ success: true, plans: [], vouchers: [], alerts: [] });
     }
     const config = await getOrCreateGullakConfig();
-    const plans = await GullakPlan.find({ user: req.user._id }).sort({ createdAt: -1 });
+    const plansDocs = await GullakPlan.find({ user: req.user._id }).sort({ createdAt: -1 });
     const vouchers = await GullakVoucher.find({ user: req.user._id }).sort({ createdAt: -1 });
 
     const now = new Date();
     const windowMs = Number(config.reminderDaysBefore || 5) * 24 * 60 * 60 * 1000;
     const alerts = [];
+    const plans = [];
 
-    for (const plan of plans) {
+    for (const plan of plansDocs) {
       recalculateGullakLedger(plan, config);
+      plans.push(plan.toObject());
       if (plan.status === 'pending_kyc_verification') {
         alerts.push({
           type: 'kyc_under_review',
@@ -1029,6 +1057,39 @@ export const getMyGullakPlans = async (req, res) => {
       }
     }
 
+    // Preserve Admin-deleted Gullak plan records in User Dashboard for 60 days (so history, receipts & EMI credit stay visible)
+    const userEmailLower = String(req.user.email || '').trim().toLowerCase();
+    const archivedTraces = await DeletedRecordTrace.find({
+      entityType: 'gullak_plan',
+      purgeAt: { $gt: now },
+      $or: [
+        { 'snapshot.plan.user': req.user._id },
+        { 'snapshot.plan.user': String(req.user._id) },
+        ...(userEmailLower ? [{ 'snapshot.plan.subscriberDetails.email': userEmailLower }] : []),
+      ],
+    })
+      .sort({ deletedAt: -1 })
+      .lean();
+
+    for (const tr of archivedTraces) {
+      const snapPlan = tr.snapshot?.plan;
+      if (!snapPlan) continue;
+      const daysLeft = Math.max(
+        1,
+        Math.ceil((new Date(tr.purgeAt).getTime() - now.getTime()) / (24 * 60 * 60 * 1000))
+      );
+      plans.push({
+        ...snapPlan,
+        _id: snapPlan._id || tr.originalId,
+        status: 'removed_by_admin',
+        isArchivedTrace: true,
+        archivedAt: tr.deletedAt,
+        purgeAt: tr.purgeAt,
+        daysRemainingInDashboard: daysLeft,
+        deleteReason: tr.deleteReason || 'Removed by administrator',
+      });
+    }
+
     return res.json({ success: true, plans, vouchers, alerts, config });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -1041,6 +1102,9 @@ export const getMyGullakPlans = async (req, res) => {
  */
 export const submitGullakKyc = async (req, res) => {
   try {
+    if (!getDbStatus()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable.' });
+    }
     const plan = await GullakPlan.findOne({ _id: req.params.id, user: req.user._id });
     if (!plan) return res.status(404).json({ success: false, message: 'Shagun Gullak plan not found.' });
 
@@ -1129,14 +1193,17 @@ export const submitGullakKyc = async (req, res) => {
  * Early redemption allowed from 6th month (5+ installments paid).
  */
 export const redeemEarlyGullak = async (req, res) => {
-  const session = await mongoose.startSession();
   try {
+    if (!getDbStatus()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable.' });
+    }
     const config = await getOrCreateGullakConfig();
     let planDoc = null;
     let voucherDoc = null;
 
-    await session.withTransaction(async () => {
-      const plan = await GullakPlan.findOne({ _id: req.params.id, user: req.user._id }).session(session);
+    await runWithOptionalTransaction(async (session) => {
+      const planQuery = GullakPlan.findOne({ _id: req.params.id, user: req.user._id });
+      const plan = session ? await planQuery.session(session) : await planQuery;
       if (!plan) throw new Error('Shagun Gullak plan not found.');
       if (plan.status !== 'active') throw new Error('Only active plans can be redeemed.');
 
@@ -1145,23 +1212,27 @@ export const redeemEarlyGullak = async (req, res) => {
         throw new Error('Early redemption is available from the 6th month onwards after at least 5 paid installments.');
       }
 
+      const isMaturityReached =
+        ledger.paidCount >= plan.tenureMonths &&
+        (!plan.maturityDate || new Date() >= new Date(plan.maturityDate));
+
       const redemptionType = ledger.isDisqualifiedByLate
         ? 'no_bonus_principal'
-        : ledger.paidCount >= plan.tenureMonths
+        : isMaturityReached
         ? 'maturity_10_plus_1'
         : ledger.paidCount >= 7
         ? 'early_8th_month'
         : 'early_6th_month';
 
       voucherDoc = await issueGullakVoucher({ plan, redemptionType, config, session });
-      plan.status = ledger.paidCount >= plan.tenureMonths ? 'matured' : 'early_redeemed';
+      plan.status = isMaturityReached ? 'matured' : 'early_redeemed';
       plan.auditTrail.push({
-        action: 'EARLY_REDEEMED',
+        action: isMaturityReached ? 'MATURITY_REDEEMED' : 'EARLY_REDEEMED',
         note: `Subscriber redeemed after ${ledger.paidCount} installments. Voucher ${voucherDoc.code} worth ₹${voucherDoc.totalValue} issued.`,
         actorRole: 'customer',
         actorName: req.user.name || 'Customer',
       });
-      await plan.save({ session });
+      await plan.save(session ? { session } : undefined);
       planDoc = plan;
     });
 
@@ -1179,8 +1250,6 @@ export const redeemEarlyGullak = async (req, res) => {
     return res.json({ success: true, message: 'Shagun Gullak redeemed and voucher issued.', plan: planDoc, voucher: voucherDoc });
   } catch (error) {
     return res.status(400).json({ success: false, message: error.message });
-  } finally {
-    await session.endSession();
   }
 };
 
@@ -1189,14 +1258,17 @@ export const redeemEarlyGullak = async (req, res) => {
  * Terms: No cash refund; issues principal-only voucher valid for 7 months (discounts deducted).
  */
 export const cancelMyGullakPlan = async (req, res) => {
-  const session = await mongoose.startSession();
   try {
+    if (!getDbStatus()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable.' });
+    }
     const config = await getOrCreateGullakConfig();
     let planDoc = null;
     let voucherDoc = null;
 
-    await session.withTransaction(async () => {
-      const plan = await GullakPlan.findOne({ _id: req.params.id, user: req.user._id }).session(session);
+    await runWithOptionalTransaction(async (session) => {
+      const planQuery = GullakPlan.findOne({ _id: req.params.id, user: req.user._id });
+      const plan = session ? await planQuery.session(session) : await planQuery;
       if (!plan) throw new Error('Shagun Gullak plan not found.');
       if (!['active', 'pending_kyc_verification', 'awaiting_first_payment'].includes(plan.status)) {
         throw new Error('This plan cannot be cancelled.');
@@ -1225,7 +1297,7 @@ export const cancelMyGullakPlan = async (req, res) => {
         });
       }
 
-      await plan.save({ session });
+      await plan.save(session ? { session } : undefined);
       planDoc = plan;
     });
 
@@ -1253,8 +1325,6 @@ export const cancelMyGullakPlan = async (req, res) => {
     });
   } catch (error) {
     return res.status(400).json({ success: false, message: error.message });
-  } finally {
-    await session.endSession();
   }
 };
 
@@ -1392,6 +1462,9 @@ export const getAdminGullakPlans = async (req, res) => {
 
 export const getAdminGullakPlanById = async (req, res) => {
   try {
+    if (!getDbStatus()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable.' });
+    }
     const plan = await GullakPlan.findById(req.params.id);
     if (!plan) return res.status(404).json({ success: false, message: 'Shagun Gullak plan not found.' });
 
@@ -1421,6 +1494,9 @@ export const markAllGullakViewed = async (req, res) => {
 
 export const verifyAdminGullakKyc = async (req, res) => {
   try {
+    if (!getDbStatus()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable.' });
+    }
     const { decision, rejectionReason } = req.body; // 'verified' | 'rejected'
     if (!['verified', 'rejected'].includes(decision)) {
       return res.status(400).json({ success: false, message: 'Invalid KYC decision.' });
@@ -1519,6 +1595,9 @@ export const verifyAdminGullakKyc = async (req, res) => {
 
 export const updateAdminGullakDueDay = async (req, res) => {
   try {
+    if (!getDbStatus()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable.' });
+    }
     const { dueDayOfMonth, gracePeriodDays } = req.body;
     const plan = await GullakPlan.findById(req.params.id);
     if (!plan) return res.status(404).json({ success: false, message: 'Plan not found.' });
@@ -1554,15 +1633,18 @@ export const updateAdminGullakDueDay = async (req, res) => {
 };
 
 export const recordAdminGullakPayment = async (req, res) => {
-  const session = await mongoose.startSession();
   try {
+    if (!getDbStatus()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable.' });
+    }
     const { monthNumber, paymentMethod = 'showroom_cash', transactionId = '', markAsOnTime = false, note = '' } = req.body;
     const config = await getOrCreateGullakConfig();
     let updatedPlan = null;
     let receiptData = null;
 
-    await session.withTransaction(async () => {
-      const plan = await GullakPlan.findById(req.params.id).session(session);
+    await runWithOptionalTransaction(async (session) => {
+      const planQuery = GullakPlan.findById(req.params.id);
+      const plan = session ? await planQuery.session(session) : await planQuery;
       if (!plan) throw new Error('Plan not found.');
       if (plan.status !== 'active') throw new Error('Plan is not active.');
 
@@ -1595,7 +1677,7 @@ export const recordAdminGullakPayment = async (req, res) => {
         actorRole: 'admin',
         actorName: req.user?.name || 'Administrator',
       });
-      await plan.save({ session });
+      await plan.save(session ? { session } : undefined);
       updatedPlan = plan;
       receiptData = buildReceiptPayload(plan, inst);
     });
@@ -1620,13 +1702,14 @@ export const recordAdminGullakPayment = async (req, res) => {
     return res.json({ success: true, message: 'Installment recorded and receipt emailed.', plan: updatedPlan, receipt: receiptData });
   } catch (error) {
     return res.status(400).json({ success: false, message: error.message });
-  } finally {
-    await session.endSession();
   }
 };
 
 export const sendAdminGullakReminder = async (req, res) => {
   try {
+    if (!getDbStatus()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable.' });
+    }
     const plan = await GullakPlan.findById(req.params.id);
     if (!plan) return res.status(404).json({ success: false, message: 'Plan not found.' });
 
@@ -1670,31 +1753,52 @@ export const sendAdminGullakReminder = async (req, res) => {
 
 export const cancelAdminGullakPlan = async (req, res) => {
   try {
+    if (!getDbStatus()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable.' });
+    }
     const { reason, refundMode = 'Bank Transfer (NEFT)', refundReference = '' } = req.body;
-    const plan = await GullakPlan.findById(req.params.id);
-    if (!plan) return res.status(404).json({ success: false, message: 'Plan not found.' });
+    const config = await getOrCreateGullakConfig();
 
-    plan.status = 'cancelled_by_admin';
-    plan.cancelReason = String(reason || 'Cancelled due to KYC / discrepancy').trim();
-    plan.cancelledAt = new Date();
-    plan.adminRefundDetails = {
-      refunded: true,
-      refundAmount: plan.totalPrincipalPaid,
-      refundMode: String(refundMode).trim(),
-      refundReference: String(refundReference || `REF-${Date.now().toString().slice(-6)}`).trim(),
-      refundedAt: new Date(),
-    };
-    plan.auditTrail.push({
-      action: 'CANCELLED_BY_ADMIN',
-      note: `Admin cancelled (${plan.cancelReason}). Refund of ₹${plan.totalPrincipalPaid} via ${plan.adminRefundDetails.refundMode} (${plan.adminRefundDetails.refundReference}).`,
-      actorRole: 'admin',
-      actorName: req.user?.name || 'Administrator',
+    let updatedPlan = null;
+    await runWithOptionalTransaction(async (session) => {
+      const planQuery = GullakPlan.findById(req.params.id);
+      const plan = session ? await planQuery.session(session) : await planQuery;
+      if (!plan) throw new Error('Plan not found.');
+      if (['cancelled_by_admin', 'cancelled_by_user'].includes(plan.status)) {
+        throw new Error('Plan is already cancelled.');
+      }
+
+      const ledger = recalculateGullakLedger(plan, config);
+      await GullakVoucher.updateMany(
+        { gullakPlan: plan._id, isUsed: false },
+        { $set: { isUsed: true, validUntil: new Date() } },
+        session ? { session } : undefined
+      );
+
+      plan.status = 'cancelled_by_admin';
+      plan.cancelReason = String(reason || 'Cancelled due to KYC / discrepancy').trim();
+      plan.cancelledAt = new Date();
+      plan.adminRefundDetails = {
+        refunded: true,
+        refundAmount: ledger.totalPrincipalPaid,
+        refundMode: String(refundMode).trim(),
+        refundReference: String(refundReference || `REF-${Date.now().toString().slice(-6)}`).trim(),
+        refundedAt: new Date(),
+      };
+      plan.auditTrail.push({
+        action: 'CANCELLED_BY_ADMIN',
+        note: `Admin cancelled (${plan.cancelReason}). Refund of ₹${ledger.totalPrincipalPaid} via ${plan.adminRefundDetails.refundMode} (${plan.adminRefundDetails.refundReference}).`,
+        actorRole: 'admin',
+        actorName: req.user?.name || 'Administrator',
+      });
+      await plan.save(session ? { session } : undefined);
+      updatedPlan = plan;
     });
-    await plan.save();
 
-    return res.json({ success: true, message: 'Plan cancelled & refund recorded.', plan });
+    return res.json({ success: true, message: 'Plan cancelled & refund recorded.', plan: updatedPlan });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    const statusCode = error.message === 'Plan not found.' ? 404 : error.message === 'Plan is already cancelled.' ? 400 : 500;
+    return res.status(statusCode).json({ success: false, message: error.message });
   }
 };
 
@@ -1703,17 +1807,62 @@ export const cancelAdminGullakPlan = async (req, res) => {
  * Soft-purges the plan & linked vouchers into 60-Day DeletedRecordTrace vault and cleans active DB.
  */
 export const deleteAdminGullakPlan = async (req, res) => {
-  const session = await mongoose.startSession();
   try {
+    if (!getDbStatus()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable.' });
+    }
     const reason = String(req.body?.reason || req.query?.reason || 'Deleted by administrator').trim();
+    const config = await getOrCreateGullakConfig();
+    let emailPayload = null;
+    let issuedVoucher = null;
 
-    await session.withTransaction(async () => {
-      const plan = await GullakPlan.findById(req.params.id).session(session);
+    await runWithOptionalTransaction(async (session) => {
+      const planQuery = GullakPlan.findById(req.params.id);
+      const plan = session ? await planQuery.session(session) : await planQuery;
       if (!plan) throw new Error('Plan not found.');
 
-      const vouchers = await GullakVoucher.find({ gullakPlan: plan._id }).session(session);
+      const ledger = recalculateGullakLedger(plan, config);
+      const voucherQuery = GullakVoucher.find({ gullakPlan: plan._id });
+      let vouchers = session ? await voucherQuery.session(session) : await voucherQuery;
+
+      // Protect subscriber's paid EMIs: auto-issue principal Shopping Voucher usable in Store & Online Checkout
+      if (ledger.totalPrincipalPaid > 0) {
+        const existingUnused = vouchers.find((v) => !v.isUsed);
+        if (existingUnused) {
+          issuedVoucher = existingUnused;
+        } else if (!plan.voucherCode) {
+          issuedVoucher = await issueGullakVoucher({
+            plan,
+            redemptionType: 'admin_deleted',
+            config,
+            session,
+          });
+          vouchers = [...vouchers, issuedVoucher];
+        }
+      }
+
       const deletedAt = new Date();
       const purgeAt = new Date(deletedAt.getTime() + 60 * 24 * 60 * 60 * 1000);
+
+      plan.auditTrail.push({
+        action: 'DELETED_TO_60_DAY_TRACE',
+        note: `Admin archived plan to 60-day vault (${reason}).${issuedVoucher ? ` Paid EMI Voucher ${issuedVoucher.code} (₹${issuedVoucher.totalValue}) preserved in user dashboard.` : ''}`,
+        actorRole: 'admin',
+        actorName: req.user?.name || 'Administrator',
+      });
+
+      emailPayload = {
+        to: plan.subscriberDetails?.email,
+        subscriberName: plan.subscriberDetails?.fullName,
+        gullakId: plan.gullakId,
+        reason,
+        monthlyAmount: plan.monthlyAmount,
+        totalPrincipalPaid: ledger.totalPrincipalPaid,
+        purgeDate: purgeAt,
+        voucherCode: issuedVoucher?.code || plan.voucherCode || '',
+        voucherValue: issuedVoucher?.totalValue || plan.voucherValue || 0,
+        voucherValidUntil: issuedVoucher?.validUntil || plan.voucherExpiresAt || null,
+      };
 
       await DeletedRecordTrace.create(
         [
@@ -1722,7 +1871,7 @@ export const deleteAdminGullakPlan = async (req, res) => {
             originalId: String(plan._id),
             identifier: plan.gullakId,
             displayName: plan.subscriberDetails?.fullName || plan.gullakId,
-            summary: `Gullak ₹${plan.monthlyAmount}/mo • ${plan.paidCount}/${plan.tenureMonths} paid (₹${plan.totalPrincipalPaid})`,
+            summary: `Gullak ₹${plan.monthlyAmount}/mo • ${ledger.paidCount}/${plan.tenureMonths} paid (₹${ledger.totalPrincipalPaid})${issuedVoucher ? ` • Voucher ${issuedVoucher.code}` : ''}`,
             snapshot: { plan: plan.toObject(), vouchers: vouchers.map((v) => v.toObject()) },
             deletedByAdminId: String(req.user?._id || ''),
             deletedByAdminName: req.user?.name || 'Administrator',
@@ -1731,21 +1880,35 @@ export const deleteAdminGullakPlan = async (req, res) => {
             purgeAt,
           },
         ],
-        { session }
+        session ? { session } : undefined
       );
 
-      await GullakVoucher.deleteMany({ gullakPlan: plan._id }).session(session);
-      await GullakPlan.deleteOne({ _id: plan._id }).session(session);
+      // Keep GullakVoucher docs alive in user's account so they can redeem at Showroom or Online Checkout!
+      const deleteQuery = GullakPlan.deleteOne({ _id: plan._id });
+      if (session) {
+        await deleteQuery.session(session);
+      } else {
+        await deleteQuery;
+      }
     });
+
+    let emailResult = { sent: false };
+    if (emailPayload?.to) {
+      emailResult = await sendGullakPlanDeletedEmail(emailPayload).catch(() => ({ sent: false }));
+    }
 
     return res.json({
       success: true,
-      message: 'Shagun Gullak removed from active database and archived in 60-day trace vault.',
+      emailSent: Boolean(emailResult?.sent),
+      voucher: issuedVoucher,
+      message: issuedVoucher
+        ? `Archived to 60-day vault, ₹${Number(issuedVoucher.totalValue || 0).toLocaleString('en-IN')} Voucher (${issuedVoucher.code}) sent to user dashboard${emailResult?.sent ? ` & emailed to ${emailPayload.to}` : ''}.`
+        : emailResult?.sent
+        ? `Shagun Gullak archived to 60-day trace vault & email notice sent to ${emailPayload.to}.`
+        : 'Shagun Gullak removed from active database and archived in 60-day trace vault.',
     });
   } catch (error) {
     return res.status(400).json({ success: false, message: error.message });
-  } finally {
-    await session.endSession();
   }
 };
 
@@ -1759,8 +1922,29 @@ export const getAdminDeletedTraces = async (req, res) => {
   }
 };
 
+export const permanentDeleteTrace = async (req, res) => {
+  try {
+    if (!getDbStatus()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable.' });
+    }
+    const deleted = await DeletedRecordTrace.findByIdAndDelete(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: 'Trace record not found or already purged.' });
+    }
+    return res.json({
+      success: true,
+      message: `Trace record ${deleted.identifier || ''} permanently purged from database.`,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 export const updateAdminGullakConfig = async (req, res) => {
   try {
+    if (!getDbStatus()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable.' });
+    }
     const config = await getOrCreateGullakConfig();
     const updatableFields = [
       'isActive',
@@ -1784,6 +1968,7 @@ export const updateAdminGullakConfig = async (req, res) => {
       'heroSubtitle',
       'heroBannerImage',
       'heroMobileBannerImage',
+      'heroBannerImageOnly',
       'ctaText',
       'restrictedItemsNote',
       'faqs',

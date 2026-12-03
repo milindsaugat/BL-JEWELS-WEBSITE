@@ -6,6 +6,9 @@ const UNSAFE_TAGS = new Set([
   'style',
   'link',
   'meta',
+  'svg',
+  'math',
+  'base',
   'form',
   'input',
   'textarea',
@@ -44,9 +47,12 @@ export const processEditorialHtml = (rawHtml = '') => {
     for (const attr of Array.from(el.attributes)) {
       const name = attr.name.toLowerCase();
       const val = String(attr.value || '').trim().toLowerCase();
-      if (name.startsWith('on')) {
+      if (name.startsWith('on') || name === 'srcdoc' || name === 'formaction') {
         el.removeAttribute(attr.name);
-      } else if ((name === 'href' || name === 'src') && val.startsWith('javascript:')) {
+      } else if (
+        (name === 'href' || name === 'src' || name === 'xlink:href') &&
+        /^(?:javascript|vbscript|data\s*:\s*text\/html):/i.test(val)
+      ) {
         el.setAttribute(attr.name, '#');
       }
     }

@@ -1,12 +1,28 @@
 import { v2 as cloudinary } from 'cloudinary';
 import path from 'path';
 
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME || 'uuhuaten',
-  api_key: process.env.CLOUDINARY_API_KEY || '184549499494377',
-  api_secret: process.env.CLOUDINARY_API_SECRET || 'bul1IQVjNEmVhdBShIi1IfzkKJw',
-  secure: true,
-});
+const ensureCloudinaryConfigured = () => {
+  const cloud_name = process.env.CLOUDINARY_CLOUD_NAME;
+  const api_key = process.env.CLOUDINARY_API_KEY;
+  const api_secret = process.env.CLOUDINARY_API_SECRET;
+  if (!cloud_name || !api_key || !api_secret) {
+    throw new Error('Cloudinary environment credentials are not configured.');
+  }
+  cloudinary.config({ cloud_name, api_key, api_secret, secure: true });
+};
+
+if (
+  process.env.CLOUDINARY_CLOUD_NAME &&
+  process.env.CLOUDINARY_API_KEY &&
+  process.env.CLOUDINARY_API_SECRET
+) {
+  cloudinary.config({
+    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+    api_key: process.env.CLOUDINARY_API_KEY,
+    api_secret: process.env.CLOUDINARY_API_SECRET,
+    secure: true,
+  });
+}
 
 /**
  * Uploads a file buffer directly to Cloudinary while preserving the exact original file name.
@@ -17,6 +33,11 @@ cloudinary.config({
  */
 export const uploadBufferToCloudinary = (buffer, originalname, folder = 'bl-jewels') => {
   return new Promise((resolve, reject) => {
+    try {
+      ensureCloudinaryConfigured();
+    } catch (cfgErr) {
+      return reject(cfgErr);
+    }
     // Preserve original filename without extension for public_id
     const parsed = path.parse(originalname);
     // Sanitize spaces/special characters to hyphens while keeping readable name
@@ -70,6 +91,7 @@ export const uploadBufferToCloudinary = (buffer, originalname, folder = 'bl-jewe
 export const deleteFromCloudinary = async (publicId, resourceType = 'image') => {
   if (!publicId) return { result: 'noop', message: 'No publicId provided' };
   try {
+    ensureCloudinaryConfigured();
     const res = await cloudinary.uploader.destroy(publicId, { resource_type: resourceType });
     console.log(`✦ Cloudinary Asset Purged: [${publicId}] -> Status: ${res.result}`);
     return res;

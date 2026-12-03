@@ -16,28 +16,51 @@ const getRazorpayInstance = () => {
 export const createRazorpayOrder = async (req, res) => {
   try {
     const { amount, currency = 'INR', receipt, orderId } = req.body;
+    const rzp = getRazorpayInstance();
+    let payableAmount = Number(amount);
+    let targetOrder = null;
 
-    if (!amount || Number(amount) <= 0) {
+    if (orderId && getDbStatus()) {
+      targetOrder = await Order.findOne({
+        ...(req.user?.role === 'admin' ? {} : { user: req.user._id }),
+        $or: [
+          ...(/^[0-9a-fA-F]{24}$/.test(String(orderId)) ? [{ _id: orderId }] : []),
+          { orderNumber: String(orderId) },
+        ],
+      });
+      if (!targetOrder) {
+        return res.status(404).json({ success: false, message: 'Order not found for this account.' });
+      }
+      if (targetOrder.payment?.status === 'paid') {
+        return res.status(400).json({ success: false, message: 'This order has already been paid.' });
+      }
+      payableAmount = Number(targetOrder.pricing?.total || 0);
+    }
+
+    if (!Number.isFinite(payableAmount) || payableAmount <= 0) {
       return res.status(400).json({ success: false, message: 'Valid payment amount is required' });
     }
 
-    const amountInPaise = Math.round(Number(amount) * 100);
-    const rzp = getRazorpayInstance();
-
+    const amountInPaise = Math.round(payableAmount * 100);
     let razorpayOrder;
 
     if (rzp) {
       razorpayOrder = await rzp.orders.create({
         amount: amountInPaise,
         currency,
-        receipt: (receipt || `rec_${Date.now()}`).slice(0, 40),
+        receipt: (receipt || targetOrder?.orderNumber || `rec_${Date.now()}`).slice(0, 40),
         notes: {
           brand: 'BL Jewels',
-          orderId: String(orderId || '').slice(0, 40),
+          orderId: String(targetOrder?._id || orderId || '').slice(0, 40),
         },
       });
     } else {
-      // Mock fallback if keys not configured
+      if (process.env.NODE_ENV === 'production') {
+        return res.status(503).json({
+          success: false,
+          message: 'Payment gateway is not configured on the server.',
+        });
+      }
       razorpayOrder = {
         id: `order_${Math.random().toString(36).substring(2, 15)}`,
         entity: 'order',
@@ -50,20 +73,15 @@ export const createRazorpayOrder = async (req, res) => {
       };
     }
 
-    if (orderId && getDbStatus()) {
-      try {
-        await Order.findByIdAndUpdate(orderId, {
-          'payment.razorpayOrderId': razorpayOrder.id,
-        });
-      } catch (e) {
-        console.warn('Could not attach razorpayOrderId to order:', e.message);
-      }
+    if (targetOrder) {
+      targetOrder.payment.razorpayOrderId = razorpayOrder.id;
+      await targetOrder.save();
     }
 
     return res.json({
       success: true,
       order: razorpayOrder,
-      key: process.env.RAZORPAY_KEY_ID || 'rzp_test_U1X7Tha64ITwiE',
+      key: process.env.RAZORPAY_KEY_ID || '',
     });
   } catch (error) {
     console.error('Razorpay createRazorpayOrder error:', error);
@@ -95,7 +113,7 @@ export const verifyPayment = async (req, res) => {
         .digest('hex');
 
       isValid = generatedSignature === razorpay_signature;
-    } else {
+    } else if (process.env.NODE_ENV !== 'production') {
       isValid = true;
     }
 
@@ -106,18 +124,36 @@ export const verifyPayment = async (req, res) => {
       });
     }
 
-    // Update order status in MongoDB Atlas
+    // Update order status in MongoDB Atlas with strict order/amount binding
     if (getDbStatus()) {
       const query = {
+        ...(req.user?.role === 'admin' ? {} : { user: req.user._id }),
         $or: [
-          ...(orderId && /^[0-9a-fA-F]{24}$/.test(orderId) ? [{ _id: orderId }] : []),
-          ...(orderId ? [{ orderNumber: orderId }] : []),
+          ...(orderId && /^[0-9a-fA-F]{24}$/.test(String(orderId)) ? [{ _id: orderId }] : []),
+          ...(orderId ? [{ orderNumber: String(orderId) }] : []),
           { 'payment.razorpayOrderId': razorpay_order_id },
         ],
       };
 
       const order = await Order.findOne(query);
-      if (order) {
+      if (!order) {
+        return res.status(404).json({ success: false, message: 'Matching order not found for payment verification.' });
+      }
+
+      if (order.payment?.razorpayOrderId && order.payment.razorpayOrderId !== razorpay_order_id) {
+        return res.status(400).json({ success: false, message: 'Razorpay order mismatch for this order.' });
+      }
+
+      const rzp = getRazorpayInstance();
+      if (rzp) {
+        const remoteOrder = await rzp.orders.fetch(razorpay_order_id);
+        const expectedPaise = Math.round(Number(order.pricing?.total || 0) * 100);
+        if (!remoteOrder || Number(remoteOrder.amount) < expectedPaise) {
+          return res.status(400).json({ success: false, message: 'Razorpay order amount does not match order total.' });
+        }
+      }
+
+      if (order.payment?.status !== 'paid') {
         order.payment.status = 'paid';
         order.payment.paidAt = new Date();
         order.payment.razorpayOrderId = razorpay_order_id;
@@ -147,8 +183,11 @@ export const verifyPayment = async (req, res) => {
 
 export const validateCoupon = async (req, res) => {
   try {
-    const { code, cartTotal = 0 } = req.body;
-    const result = await calculateCouponDiscount(code, cartTotal);
+    const { code, cartTotal = 0, cartItems = [] } = req.body;
+    const result = await calculateCouponDiscount(code, cartTotal, {
+      userId: req.user?._id || req.user?.id || null,
+      cartItems,
+    });
 
     if (!result.valid) {
       return res.status(400).json({

@@ -1,5 +1,7 @@
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 import { upload } from '../middleware/upload.js';
+import { protect, adminOnly } from '../middleware/auth.js';
 import {
   uploadBufferToCloudinary,
   deleteFromCloudinary,
@@ -7,6 +9,18 @@ import {
 } from '../config/cloudinary.js';
 
 const router = express.Router();
+
+const uploadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  message: { success: false, message: 'Too many uploads. Please wait a moment before trying again.' },
+});
+
+const sanitizeFolder = (raw = '', fallback = 'bl-jewels/uploads') => {
+  const clean = String(raw || '').trim().replace(/[^a-zA-Z0-9/_-]/g, '');
+  if (!clean.startsWith('bl-jewels/') && clean !== 'bl-jewels') return fallback;
+  return clean;
+};
 
 // Middleware helper to accept either 'image' or 'file' field name
 const handleSingleUpload = (req, res, next) => {
@@ -31,14 +45,23 @@ const handleSingleUpload = (req, res, next) => {
   });
 };
 
+const handleMultipleUpload = (req, res, next) => {
+  upload.array('images', 8)(req, res, (err) => {
+    if (err) {
+      return res.status(400).json({ success: false, message: err.message });
+    }
+    next();
+  });
+};
+
 /**
  * @route   POST /api/v1/upload/single
- * @desc    Upload single image to Cloudinary preserving original filename
+ * @desc    Upload single document/proof/media to Cloudinary preserving original filename
  */
-router.post('/single', handleSingleUpload, async (req, res) => {
+router.post('/single', uploadLimiter, handleSingleUpload, async (req, res) => {
   try {
     const file = req.uploadedFile;
-    const folder = req.body.folder || 'bl-jewels/uploads';
+    const folder = sanitizeFolder(req.body.folder, 'bl-jewels/uploads');
 
     const result = await uploadBufferToCloudinary(
       file.buffer,
@@ -69,9 +92,9 @@ router.post('/single', handleSingleUpload, async (req, res) => {
 
 /**
  * @route   POST /api/v1/upload/multiple
- * @desc    Upload multiple images for product galleries
+ * @desc    Upload multiple images for product galleries (Admin only)
  */
-router.post('/multiple', upload.array('images', 8), async (req, res) => {
+router.post('/multiple', protect, adminOnly, handleMultipleUpload, async (req, res) => {
   try {
     if (!req.files || req.files.length === 0) {
       return res.status(400).json({
@@ -80,7 +103,7 @@ router.post('/multiple', upload.array('images', 8), async (req, res) => {
       });
     }
 
-    const folder = req.body.folder || 'bl-jewels/products';
+    const folder = sanitizeFolder(req.body.folder, 'bl-jewels/products');
     const uploadPromises = req.files.map((file) =>
       uploadBufferToCloudinary(file.buffer, file.originalname, folder)
     );
@@ -107,9 +130,9 @@ router.post('/multiple', upload.array('images', 8), async (req, res) => {
 
 /**
  * @route   DELETE /api/v1/upload/asset
- * @desc    Purge an image asset from Cloudinary by publicId or URL
+ * @desc    Purge an image asset from Cloudinary by publicId or URL (Admin only)
  */
-router.delete('/asset', async (req, res) => {
+router.delete('/asset', protect, adminOnly, async (req, res) => {
   try {
     let publicId = req.body.publicId || req.query.publicId;
     const url = req.body.url || req.query.url;

@@ -24,6 +24,7 @@ import {
   cancelAdminGullakPlan,
   deleteAdminGullakPlan,
   getAdminDeletedTraces,
+  permanentDeleteTrace,
   updateAdminGullakConfig,
   triggerGullakCronSweep,
 } from '../controllers/gullakController.js';
@@ -37,12 +38,24 @@ const lookupLimiter = rateLimit({
   message: { success: false, message: 'Too many lookup requests. Please wait shortly.' },
 });
 
+const cronOrAdminAuth = (req, res, next) => {
+  const cronSecret = process.env.CRON_SECRET;
+  const headerSecret = req.headers['x-cron-secret'] || req.query.secret;
+  if (cronSecret && headerSecret && headerSecret === cronSecret) {
+    return next();
+  }
+  return protect(req, res, (err) => {
+    if (err) return next(err);
+    return adminOnly(req, res, next);
+  });
+};
+
 // Public / Guest endpoints (Page CMS, Click to Pay lookup & payment)
 router.get('/config', getGullakConfig);
 router.get('/lookup/:gullakId', lookupLimiter, lookupGullakById);
 router.post('/pay/init', optionalAuth, initInstallmentPayment);
 router.post('/pay/verify', optionalAuth, verifyInstallmentPayment);
-router.get('/cron/tick', triggerGullakCronSweep);
+router.get('/cron/tick', cronOrAdminAuth, triggerGullakCronSweep);
 
 // Customer & Guest Email-OTP Enrollment endpoints (No mobile OTP required)
 router.post('/enroll/send-email-otp', lookupLimiter, sendGullakEmailOtp);
@@ -66,6 +79,7 @@ router.post('/admin/plans/:id/remind', protect, adminOnly, sendAdminGullakRemind
 router.post('/admin/plans/:id/cancel', protect, adminOnly, cancelAdminGullakPlan);
 router.delete('/admin/plans/:id', protect, adminOnly, deleteAdminGullakPlan);
 router.get('/admin/traces', protect, adminOnly, getAdminDeletedTraces);
+router.delete('/admin/traces/:id', protect, adminOnly, permanentDeleteTrace);
 router.put('/admin/config', protect, adminOnly, updateAdminGullakConfig);
 
 export default router;

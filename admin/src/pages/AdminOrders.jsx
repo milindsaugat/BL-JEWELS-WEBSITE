@@ -121,7 +121,7 @@ export const AdminOrders = () => {
       toast.success('Order status updated successfully!');
       await fetchOrders();
       if (selectedOrder && selectedOrder._id === orderId) {
-        setSelectedOrder(res?.order || (prev => ({ ...prev, status: newStatus, orderStatus: newStatus, trackingNumber: trackingId || prev.trackingNumber })));
+        setSelectedOrder((prev) => res?.order || (prev ? { ...prev, status: newStatus, orderStatus: newStatus, trackingNumber: trackingId || prev.trackingNumber } : null));
       }
     } catch {
       toast.error('Failed to update order status');
@@ -139,11 +139,13 @@ export const AdminOrders = () => {
             Delivered
           </span>
         );
+      case 'shipped':
+      case 'out_for_delivery':
       case 'dispatched':
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 border border-blue-300">
             <Truck className="w-3.5 h-3.5" />
-            In Armored Transit
+            {status === 'out_for_delivery' ? 'Out for Delivery' : 'In Armored Transit'}
           </span>
         );
       case 'processing':
@@ -151,32 +153,37 @@ export const AdminOrders = () => {
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300">
             <Clock className="w-3.5 h-3.5" />
-            Hallmark Verification
+            {status === 'confirmed' ? 'Confirmed' : 'Hallmark Verification'}
           </span>
         );
       case 'cancelled':
+      case 'returned':
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 border border-rose-300">
             <AlertCircle className="w-3.5 h-3.5" />
-            Cancelled
+            {status === 'returned' ? 'Returned' : 'Cancelled'}
           </span>
         );
       default:
         return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-stone-100 text-stone-800 border border-stone-300">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-stone-100 text-stone-800 border border-stone-300 capitalize">
             <Clock className="w-3.5 h-3.5" />
-            {status || 'Pending'}
+            {(status || 'placed').replaceAll('_', ' ')}
           </span>
         );
     }
   };
 
   const filteredOrders = orders.filter(order => {
+    const q = searchTerm.toLowerCase();
+    const orderStatusVal = order.status || order.orderStatus || 'placed';
     const matchesSearch =
-      order._id?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      order.shippingAddress?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      order.shippingAddress?.city?.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = statusFilter === 'ALL' || order.orderStatus === statusFilter;
+      !q ||
+      order._id?.toLowerCase().includes(q) ||
+      order.orderNumber?.toLowerCase().includes(q) ||
+      order.shippingAddress?.name?.toLowerCase().includes(q) ||
+      order.shippingAddress?.city?.toLowerCase().includes(q);
+    const matchesStatus = statusFilter === 'ALL' || orderStatusVal === statusFilter;
     return matchesSearch && matchesStatus;
   });
 
@@ -227,7 +234,7 @@ export const AdminOrders = () => {
           <span className="text-xs text-stone-500 font-medium whitespace-nowrap flex items-center gap-1">
             <Filter className="w-3.5 h-3.5" /> Status:
           </span>
-          {['ALL', 'pending', 'confirmed', 'dispatched', 'delivered'].map((st) => (
+          {['ALL', 'placed', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'].map((st) => (
             <button
               key={st}
               onClick={() => setStatusFilter(st)}
@@ -306,7 +313,7 @@ export const AdminOrders = () => {
                         {order.items?.length || 1} Masterpiece(s)
                       </div>
                       <div className="text-[10px] text-stone-400 truncate max-w-[160px]">
-                        {order.items?.[0]?.product?.name || order.items?.[0]?.name || '22K Gold Heirloom'}
+                        {order.items?.[0]?.snapshot?.name || order.items?.[0]?.product?.name || order.items?.[0]?.name || '22K Gold Heirloom'}
                       </div>
                     </td>
 
@@ -517,12 +524,14 @@ export const AdminOrders = () => {
                     onChange={(e) => setNewStatus(e.target.value)}
                     className="w-full px-3 py-2 bg-white border border-stone-300 rounded-xl text-xs focus:outline-none focus:border-gold-400"
                   >
-                    <option value="pending">Pending Hallmark Check</option>
+                    <option value="placed">Placed / Pending Hallmark Check</option>
                     <option value="confirmed">Confirmed & Allocated</option>
                     <option value="processing">Velvet Box Packaging</option>
-                    <option value="dispatched">Dispatched via Blue Dart Armored</option>
+                    <option value="shipped">Shipped via Blue Dart Armored</option>
+                    <option value="out_for_delivery">Out for Delivery</option>
                     <option value="delivered">Safely Delivered & Handovered</option>
                     <option value="cancelled">Cancelled</option>
+                    <option value="returned">Returned</option>
                   </select>
                 </div>
 
@@ -569,12 +578,18 @@ export const AdminOrders = () => {
                 Jewelry Masterpieces in this Order
               </h3>
               <div className="divide-y divide-stone-100 border border-stone-200 rounded-xl overflow-hidden">
-                {selectedOrder.items?.map((item, idx) => (
+                {selectedOrder.items?.map((item, idx) => {
+                  const snap = item.snapshot || {};
+                  const itemImage = snap.image || item.image || item.product?.images?.[0]?.url;
+                  const itemName = snap.name || item.name || item.product?.name || 'Jewelry Piece';
+                  const itemPrice = snap.price ?? item.price ?? 0;
+                  const qty = item.quantity || 1;
+                  return (
                   <div key={idx} className="p-3 bg-white flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
                       <div className="w-12 h-12 rounded-lg bg-stone-100 border border-stone-200 overflow-hidden shrink-0">
-                        {item.image ? (
-                          <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
+                        {itemImage ? (
+                          <img src={itemImage} alt={itemName} className="w-full h-full object-cover" />
                         ) : (
                           <div className="w-full h-full flex items-center justify-center text-stone-300">
                             <Package className="w-5 h-5" />
@@ -582,15 +597,16 @@ export const AdminOrders = () => {
                         )}
                       </div>
                       <div>
-                        <h4 className="font-semibold text-stone-900">{item.name || item.product?.name || 'Jewelry Piece'}</h4>
-                        <p className="text-[11px] text-stone-500">Qty: {item.quantity || 1} • 22K (916) Pure Gold</p>
+                        <h4 className="font-semibold text-stone-900">{itemName}</h4>
+                        <p className="text-[11px] text-stone-500">Qty: {qty} • {snap.variant?.label || '22K (916) Pure Gold'}</p>
                       </div>
                     </div>
                     <div className="text-right font-semibold text-stone-900">
-                      ₹{((item.price || selectedOrder.totalAmount || 0) * (item.quantity || 1)).toLocaleString('en-IN')}
+                      ₹{(itemPrice * qty).toLocaleString('en-IN')}
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 

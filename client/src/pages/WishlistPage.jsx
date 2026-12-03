@@ -12,34 +12,37 @@ export const WishlistPage = () => {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // If logged in, redirect seamlessly to the Wishlist tab inside User Dashboard
-  if (isAuthenticated) {
-    return <Navigate to="/account?tab=wishlist" replace />;
-  }
-
   useEffect(() => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated || !wishlist?.length) {
       setProducts([]);
       setLoading(false);
       return;
     }
 
+    let cancelled = false;
     const fetchWishlistProducts = async () => {
       try {
-        const res = await productService.getProducts({});
-        if (res.products) {
-          const filtered = res.products.filter(p => wishlist.includes(p._id));
-          setProducts(filtered);
+        const res = await productService.getProductsByIds(wishlist);
+        if (!cancelled && res?.products) {
+          setProducts(res.products);
         }
       } catch (err) {
         console.error('Fetch wishlist error:', err);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
     fetchWishlistProducts();
+    return () => {
+      cancelled = true;
+    };
   }, [wishlist, isAuthenticated]);
+
+  // If logged in, redirect seamlessly to the Wishlist tab inside User Dashboard
+  if (isAuthenticated) {
+    return <Navigate to="/account?tab=wishlist" replace />;
+  }
 
   // Guest Protection: If not logged in, show lock screen and prompt sign in
   if (!isAuthenticated) {

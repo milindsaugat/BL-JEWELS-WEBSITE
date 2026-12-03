@@ -6,6 +6,8 @@ import SupportTicket from '../models/SupportTicket.js';
 import DeletedRecordTrace from '../models/DeletedRecordTrace.js';
 import { memoryStore } from '../config/memoryStore.js';
 import mongoose from 'mongoose';
+import { runWithOptionalTransaction } from '../utils/dbTransaction.js';
+import { escapeRegex } from '../utils/escapeRegex.js';
 
 const isMongoConnected = () => mongoose.connection.readyState === 1;
 
@@ -113,12 +115,14 @@ export const getUsers = async (req, res) => {
     const query = { role: { $ne: 'admin' } };
 
     if (search && search.trim()) {
-      const term = search.trim();
-      query.$or = [
-        { name: { $regex: term, $options: 'i' } },
-        { email: { $regex: term, $options: 'i' } },
-        { phone: { $regex: term, $options: 'i' } },
-      ];
+      const term = escapeRegex(search.trim());
+      if (term) {
+        query.$or = [
+          { name: { $regex: term, $options: 'i' } },
+          { email: { $regex: term, $options: 'i' } },
+          { phone: { $regex: term, $options: 'i' } },
+        ];
+      }
     }
 
     if (status && status !== 'all') {
@@ -250,8 +254,22 @@ export const updateUserStatus = async (req, res) => {
     if (!isMongoConnected()) {
       const user = (memoryStore.users || []).find(u => u._id === id);
       if (!user) return res.status(404).json({ success: false, message: 'User not found.' });
+      if (user.role === 'admin') {
+        return res.status(403).json({ success: false, message: 'Administrator accounts cannot be suspended from customer management.' });
+      }
       user.isActive = Boolean(isActive);
       return res.json({ success: true, message: `User marked as ${isActive ? 'Active' : 'Blocked'}.`, user });
+    }
+
+    const existingTarget = await User.findById(id).select('role');
+    if (!existingTarget) {
+      return res.status(404).json({ success: false, message: 'User not found.' });
+    }
+    if (existingTarget.role === 'admin') {
+      return res.status(403).json({
+        success: false,
+        message: 'Administrator accounts cannot be modified or deactivated from customer directory.',
+      });
     }
 
     const user = await User.findByIdAndUpdate(
@@ -367,7 +385,6 @@ export const updateUserDetails = async (req, res) => {
  * Delete user account permanently
  */
 export const deleteUser = async (req, res) => {
-  const session = await mongoose.startSession();
   try {
     const { id } = req.params;
     const reason = String(req.body?.reason || req.query?.reason || 'Deleted by administrator').trim();
@@ -382,15 +399,22 @@ export const deleteUser = async (req, res) => {
     if (!isMongoConnected()) {
       const idx = (memoryStore.users || []).findIndex(u => u._id === id);
       if (idx === -1) return res.status(404).json({ success: false, message: 'User not found.' });
+      if (memoryStore.users[idx].role === 'admin') {
+        return res.status(403).json({ success: false, message: 'Administrator accounts cannot be deleted.' });
+      }
       memoryStore.users.splice(idx, 1);
       return res.json({ success: true, message: 'User account removed.' });
     }
 
     let deletedSummary = '';
-    await session.withTransaction(async () => {
+    await runWithOptionalTransaction(async (session) => {
+      const sessOpt = session ? { session } : {};
       const user = await User.findById(id).select('-password -resetToken -resetOtp -refreshToken').session(session);
       if (!user) {
-        throw new Error('User not found.');
+        throw Object.assign(new Error('User not found.'), { statusCode: 404 });
+      }
+      if (user.role === 'admin') {
+        throw Object.assign(new Error('Administrator accounts cannot be deleted.'), { statusCode: 403 });
       }
 
       const [gullakPlans, gullakVouchers, orders, tickets] = await Promise.all([
@@ -426,7 +450,7 @@ export const deleteUser = async (req, res) => {
             purgeAt,
           },
         ],
-        { session }
+        sessOpt
       );
 
       await Promise.all([
@@ -444,10 +468,8 @@ export const deleteUser = async (req, res) => {
     });
   } catch (error) {
     console.error('Error deleting user:', error);
-    const status = error.message === 'User not found.' ? 404 : 500;
+    const status = error.statusCode || (error.message === 'User not found.' ? 404 : 500);
     res.status(status).json({ success: false, message: error.message || 'Failed to delete user account.' });
-  } finally {
-    await session.endSession();
   }
 };
 

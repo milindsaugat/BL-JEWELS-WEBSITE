@@ -320,10 +320,10 @@ export const AdminCategories = () => {
     }
   };
 
-  const filteredCategories = categories.filter((c) =>
-    c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    c.slug.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredCategories = categories.filter((c) => {
+    const q = searchQuery.toLowerCase();
+    return (c.name || '').toLowerCase().includes(q) || (c.slug || '').toLowerCase().includes(q);
+  });
 
   const totalProducts = categories.reduce((sum, c) => sum + (c.productCount || 0), 0);
   const featuredCount = categories.filter((c) => c.featured).length;
@@ -712,7 +712,7 @@ export const AdminCategories = () => {
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
                         <a
-                          href={`http://localhost:5173/collections/${cat.slug}`}
+                          href={`${import.meta.env.VITE_STOREFRONT_URL || 'http://localhost:5173'}/collections/${cat.slug}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="p-1.5 rounded-lg text-stone-400 hover:text-[#930303] hover:bg-stone-100 transition-colors"

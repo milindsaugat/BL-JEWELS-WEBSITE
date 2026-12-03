@@ -119,9 +119,7 @@ export const getPublicCoupons = async (req, res) => {
         .sort({ minOrderValue: 1 })
         .lean();
 
-      if (coupons && coupons.length > 0) {
-        return res.json({ success: true, count: coupons.length, coupons });
-      }
+      return res.json({ success: true, count: coupons.length, coupons });
     }
 
     // Memory fallback
@@ -249,7 +247,7 @@ export const calculateCouponDiscount = async (rawCode, rawCartTotal, options = {
     coupon = await Coupon.findOne({ code }).lean();
   }
 
-  if (!coupon) {
+  if (!coupon && !getDbStatus()) {
     coupon = memoryStore.coupons.find(c => c.code.toUpperCase() === code);
   }
 
@@ -399,10 +397,21 @@ export const createCoupon = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Coupon code and discount value are required.' });
     }
 
+    const numValue = Number(value);
+    const numMinOrder = Number(minOrderValue) || 0;
+    const isPercentage = (discountType || 'percentage') === 'percentage';
+    if (!Number.isFinite(numValue) || numValue <= 0 || (isPercentage && numValue > 100) || numMinOrder < 0) {
+      return res.status(400).json({
+        success: false,
+        message: isPercentage
+          ? 'Discount value must be between 1% and 100%, and minimum order value cannot be negative.'
+          : 'Discount value must be positive and minimum order value cannot be negative.',
+      });
+    }
+
     const cleanCode = code.trim().toUpperCase();
     const expiry = validUntil || expiresAt || new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString();
 
-    const isPercentage = (discountType || 'percentage') === 'percentage';
     const hasMaxDiscount = isPercentage &&
       maxDiscount !== undefined &&
       maxDiscount !== null &&
@@ -414,8 +423,8 @@ export const createCoupon = async (req, res) => {
       title: title ? title.trim() : cleanCode,
       description: description ? description.trim() : '',
       discountType: discountType || 'percentage',
-      value: Number(value),
-      minOrderValue: Number(minOrderValue) || 0,
+      value: numValue,
+      minOrderValue: numMinOrder,
       maxDiscount: hasMaxDiscount ? Number(maxDiscount) : null,
       validUntil: expiry,
       usageLimit: usageLimit ? Number(usageLimit) : null,

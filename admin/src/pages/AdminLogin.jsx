@@ -238,7 +238,8 @@ export const AdminLogin = () => {
           </div>
         )}
 
-        {/* 1-Click Instant Demo Admin Access */}
+        {/* 1-Click Instant Demo Admin Access (Dev only) */}
+        {import.meta.env.DEV && (
         <div className="p-3.5 rounded-2xl bg-[#140404]/85 border border-[#C9A44A]/60 flex items-center justify-between gap-3 shadow-md">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
@@ -265,6 +266,7 @@ export const AdminLogin = () => {
             <span>Instant Login</span>
           </button>
         </div>
+        )}
 
         {errorMsg && (
           <div className="p-3 bg-red-950/90 border border-red-500/80 rounded-xl text-red-200 text-xs font-body shadow-md">
@@ -345,7 +347,7 @@ export const AdminLogin = () => {
         </div>
 
         <div className="text-center pt-2">
-          <a href="http://localhost:5173" className="text-xs text-stone-300 hover:text-[#FFD700] transition-colors font-medium">
+          <a href={import.meta.env.VITE_STOREFRONT_URL || 'http://localhost:5173'} className="text-xs text-stone-300 hover:text-[#FFD700] transition-colors font-medium">
             ← Return to Customer Storefront
           </a>
         </div>

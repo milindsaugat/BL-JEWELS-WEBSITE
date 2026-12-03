@@ -64,32 +64,36 @@ const allowedOrigins = [
   'http://127.0.0.1:5174',
 ].filter(Boolean).map((o) => o.replace(/\/+$/, '')); // Strip any trailing slashes
 
-app.use(cors({
+const corsOptions = {
   origin: function (origin, callback) {
-    // Allow server-to-server or curl/Postman requests with no origin
+    // Allow server-to-server or same-origin requests with no Origin header
     if (!origin) return callback(null, true);
 
     const cleanOrigin = origin.replace(/\/+$/, '');
+    const isLocalOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(cleanOrigin);
+    const isProductionPreview =
+      cleanOrigin === 'https://client-six-eta-24.vercel.app' ||
+      cleanOrigin === 'https://admin-xi-five-53.vercel.app';
 
     if (
       allowedOrigins.includes(cleanOrigin) ||
-      cleanOrigin.endsWith('.vercel.app') ||
-      cleanOrigin.includes('localhost') ||
-      cleanOrigin.includes('127.0.0.1')
+      isProductionPreview ||
+      (process.env.NODE_ENV !== 'production' && isLocalOrigin)
     ) {
       return callback(null, true);
     }
 
-    // Default allow for preview URLs
-    return callback(null, true);
+    return callback(new Error(`Origin ${origin} not allowed by CORS policy.`));
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'x-access-token'],
-}));
+};
+
+app.use(cors(corsOptions));
 
 // Explicit Preflight Handling for all routes
-app.options('*', cors());
+app.options('*', cors(corsOptions));
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));

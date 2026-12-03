@@ -8,12 +8,14 @@
   html, body {
     margin: 0 !important;
     padding: 0 !important;
-    max-width: 100vw;
+    max-width: 100%;
     overflow-x: clip;
   }
 
   html {
     overflow-y: auto;
+    scrollbar-gutter: stable;
+    overscroll-behavior-y: none;
   }
 
   body {
@@ -29,7 +31,7 @@
     margin: 0 !important;
     padding: 0 !important;
     width: 100%;
-    max-width: 100vw;
+    max-width: 100%;
     overflow-x: clip;
   }
 
@@ -124,4 +126,26 @@ button:hover .gullak-swap-icon .gullak-img-hover {
 
 .animate-gullak-shake-3s:hover {
   animation-play-state: paused;
+}
+
+@keyframes blAdminPanelFade {
+  from {
+    opacity: 0.78;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.bl-admin-panel {
+  animation: blAdminPanelFade 140ms ease-out;
+}
+
+@keyframes marquee-rtl {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
 }

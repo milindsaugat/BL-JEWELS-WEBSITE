@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import {
   Package, Heart, MapPin, User, LogOut, ArrowUpRight, LifeBuoy, Plus, Send,
   UploadCloud, Camera, Trash2, Loader2, CheckCircle2, Lock, ShieldCheck,
   FileText, ExternalLink, Eye, EyeOff, AlertCircle, Video, Image as ImageIcon, Paperclip,
-  X, ShieldAlert, ChevronDown, ChevronUp, KeyRound, Printer, Truck, Award, Clock, CreditCard
+  X, ShieldAlert, ChevronDown, ChevronUp, KeyRound, Printer, Truck, Award, Clock, CreditCard, Sparkles
 } from 'lucide-react';
 import { api, orderService, authService, ticketService, uploadService, productService } from '../services/api';
 import { useAuthStore } from '../store/authStore';
@@ -79,12 +79,14 @@ const STATUS_BADGE = {
 
 export const AccountPage = () => {
   const { user, isAuthenticated, logout, updateUser, wishlist } = useAuthStore();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlTab = searchParams.get('tab');
   const validTabs = ['orders', 'gullak', 'support', 'addresses', 'profile', 'wishlist'];
 
   const [tab, setTab] = useState(() => {
     if (urlTab && validTabs.includes(urlTab)) return urlTab;
+    if (location.pathname === '/account/orders') return 'orders';
     try {
       const saved = localStorage.getItem('bl_account_active_tab');
       if (saved && validTabs.includes(saved)) return saved;
@@ -95,6 +97,8 @@ export const AccountPage = () => {
   const handleTabChange = (nextTab) => {
     if (!validTabs.includes(nextTab)) return;
     setTab(nextTab);
+    setError('');
+    setNotice('');
     setSearchParams({ tab: nextTab }, { replace: true });
     try {
       localStorage.setItem('bl_account_active_tab', nextTab);
@@ -107,19 +111,10 @@ export const AccountPage = () => {
       try {
         localStorage.setItem('bl_account_active_tab', urlTab);
       } catch {}
+    } else if (!urlTab && location.pathname === '/account/orders' && tab !== 'orders') {
+      setTab('orders');
     }
-  }, [urlTab]);
-
-  useEffect(() => {
-    if (tab && validTabs.includes(tab)) {
-      if (searchParams.get('tab') !== tab) {
-        setSearchParams({ tab }, { replace: true });
-      }
-      try {
-        localStorage.setItem('bl_account_active_tab', tab);
-      } catch {}
-    }
-  }, [tab]);
+  }, [urlTab, location.pathname]);
 
   const [orders, setOrders] = useState([]);
   const [tickets, setTickets] = useState([]);
@@ -207,10 +202,9 @@ export const AccountPage = () => {
     const fetchWishlist = async () => {
       setLoadingWishlist(true);
       try {
-        const res = await productService.getProducts({});
+        const res = await productService.getProductsByIds(wishlist);
         if (!cancelled && res?.products) {
-          const filtered = res.products.filter((p) => wishlist.includes(p._id));
-          setWishlistProducts(filtered);
+          setWishlistProducts(res.products);
         }
       } catch (err) {
         console.error('Failed to load wishlist products:', err);
@@ -747,10 +741,10 @@ export const AccountPage = () => {
   const tabs = [
     ['orders', 'My orders', Package],
     ['gullak', 'Shagun Gullak (10+1)', ShagunGullakLogoIcon],
-    ['support', `Support tickets${openTicketCount ? ` (${openTicketCount})` : ''}`, LifeBuoy],
+    ['wishlist', `Wishlist${wishlist?.length ? ` (${wishlist.length})` : ''}`, Heart],
     ['addresses', 'Address book', MapPin],
     ['profile', 'My profile', User],
-    ['wishlist', `Wishlist${wishlist?.length ? ` (${wishlist.length})` : ''}`, Heart],
+    ['support', `Support tickets${openTicketCount ? ` (${openTicketCount})` : ''}`, LifeBuoy],
   ];
 
   return (
@@ -796,28 +790,35 @@ export const AccountPage = () => {
           ))}
         </div>
 
-        <div className="grid lg:grid-cols-[235px_1fr] gap-6">
-          <nav className="flex flex-wrap lg:flex-col gap-2 self-start bg-white border rounded-2xl p-3">
+        <div className="grid lg:grid-cols-[240px_1fr] gap-6 items-start">
+          <nav className="grid grid-cols-2 lg:flex lg:flex-col gap-2 lg:sticky lg:top-28 bg-white border border-stone-200/80 rounded-2xl p-3 shadow-2xs">
             {tabs.map(([id, label, Icon]) => (
               <button
                 type="button"
                 key={id}
                 onClick={() => handleTabChange(id)}
-                className={`flex items-center gap-3 p-3 text-sm rounded-xl text-left cursor-pointer transition-colors ${
-                  tab === id ? 'bg-[#930303] text-white shadow-xs' : 'hover:bg-stone-50 text-stone-700'
+                className={`flex items-center gap-2.5 px-3 py-2.5 text-xs sm:text-sm rounded-xl text-left cursor-pointer transition-colors ${
+                  tab === id
+                    ? 'bg-[#930303] text-white shadow-xs font-semibold'
+                    : 'bg-stone-50/70 lg:bg-transparent hover:bg-stone-100/80 text-stone-700'
                 }`}
               >
-                <Icon size={18} />
-                <span>{label}</span>
+                <span className="shrink-0 flex items-center justify-center">
+                  <Icon size={18} />
+                </span>
+                <span className="leading-tight truncate">{label}</span>
               </button>
             ))}
-            <Link to="/contact" className="flex gap-3 p-3 text-sm hover:bg-stone-50 rounded-xl text-stone-700 transition-colors">
-              <ArrowUpRight size={18} />
+            <Link
+              to="/contact"
+              className="col-span-2 lg:col-span-1 flex items-center justify-center lg:justify-start gap-2.5 px-3 py-2.5 text-xs sm:text-sm rounded-xl border border-dashed border-stone-200 lg:border-0 text-stone-700 hover:bg-stone-50 hover:text-[#930303] transition-colors"
+            >
+              <ArrowUpRight size={18} className="shrink-0" />
               <span>Showroom inquiry</span>
             </Link>
           </nav>
 
-          <div className="min-w-0 space-y-4">
+          <div className="min-w-0 space-y-4 min-h-[540px]">
             {error && (
               <p role="alert" className="bg-red-50 text-red-800 p-4 rounded-xl text-sm">
                 {error}
@@ -829,9 +830,13 @@ export const AccountPage = () => {
               </p>
             )}
             {loading ? (
-              <p role="status">Loading your account…</p>
+              <div role="status" className="bg-white border border-stone-200 rounded-2xl p-8 space-y-4 animate-pulse">
+                <div className="h-6 w-48 bg-stone-200 rounded" />
+                <div className="h-24 w-full bg-stone-100 rounded-xl" />
+                <div className="h-24 w-full bg-stone-100 rounded-xl" />
+              </div>
             ) : (
-              <>
+              <div key={tab} className="bl-tab-panel space-y-4">
                 {tab === 'orders' && (
                   <>
                     <h2 className="text-xl font-semibold">Order history</h2>
@@ -2410,7 +2415,6 @@ export const AccountPage = () => {
                           });
                           setShowNewTicket(true);
                           handleTabChange('support');
-                          window.scrollTo({ top: 300, behavior: 'smooth' });
                         }}
                         className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#930303] hover:bg-[#7A0303] text-white text-xs font-semibold rounded-xl cursor-pointer transition-colors shadow-xs shrink-0"
                       >
@@ -3042,7 +3046,7 @@ export const AccountPage = () => {
                     )}
                   </div>
                 )}
-              </>
+              </div>
             )}
           </div>
         </div>

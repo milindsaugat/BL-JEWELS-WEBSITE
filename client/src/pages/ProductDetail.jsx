@@ -249,7 +249,7 @@ export const ProductDetail = () => {
   const categoryName = product.categoryName || product.category?.name || 'Set';
 
   // Studded Details & Price Breakup Values (Fully Aligned & Mathematically Coherent)
-  const currentPrice = price || selectedVariant?.discountPrice || selectedVariant?.price || 0;
+  const currentPrice = price ?? v?.discountPrice ?? v?.price ?? 0;
   const gstPercent = product.gstPercent ?? product.priceBreakup?.gstPercent ?? 3;
   const gstFactor = gstPercent / 100;
   

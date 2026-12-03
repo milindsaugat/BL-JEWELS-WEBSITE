@@ -107,18 +107,17 @@ export function validateGullakAmount(rawAmount, config) {
 }
 
 /**
- * Adds months while pinning day-of-month safely (capped at 28 or month end).
+ * Adds months while pinning day-of-month safely at 23:59:59.999 IST regardless of host timezone.
  */
 export function addMonthsWithDay(baseDate, monthsToAdd, targetDay) {
-  const d = new Date(baseDate);
-  const year = d.getFullYear();
-  const month = d.getMonth() + monthsToAdd;
-  const targetMonthStart = new Date(year, month, 1, 18, 30, 0, 0); // End-of-day friendly IST boundary
-  const maxDayInMonth = new Date(targetMonthStart.getFullYear(), targetMonthStart.getMonth() + 1, 0).getDate();
+  const istOffsetMs = 5.5 * 60 * 60 * 1000;
+  const istBase = new Date(new Date(baseDate).getTime() + istOffsetMs);
+  const year = istBase.getUTCFullYear();
+  const month = istBase.getUTCMonth() + monthsToAdd;
+  const maxDayInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
   const safeDay = Math.min(Math.max(1, Number(targetDay) || 1), maxDayInMonth);
-  targetMonthStart.setDate(safeDay);
-  targetMonthStart.setHours(23, 59, 59, 999);
-  return targetMonthStart;
+  // 23:59:59.999 IST === 18:29:59.999 UTC on that IST date
+  return new Date(Date.UTC(year, month, safeDay, 18, 29, 59, 999));
 }
 
 /**
@@ -244,6 +243,12 @@ export async function issueGullakVoucher({ plan, redemptionType, config, session
     const existing = await GullakVoucher.findOne({ code: plan.voucherCode }).session(session || null);
     if (existing) return existing;
   }
+  const existingForPlan = await GullakVoucher.findOne({ gullakPlan: plan._id, isUsed: false }).session(session || null);
+  if (existingForPlan) {
+    plan.voucherCode = existingForPlan.code;
+    plan.voucherValue = existingForPlan.totalValue;
+    return existingForPlan;
+  }
 
   const ledger = recalculateGullakLedger(plan, config);
   const validityMonths = Number(config?.voucherValidityMonths || 7);
@@ -251,8 +256,8 @@ export async function issueGullakVoucher({ plan, redemptionType, config, session
   let bonusAmount = 0;
   let deductedDiscount = 0;
 
-  if (redemptionType === 'user_cancelled') {
-    // Terms: No cash refund; only principal voucher; any discount is deducted
+  if (redemptionType === 'user_cancelled' || redemptionType === 'admin_deleted') {
+    // Terms: No cash refund; only principal voucher; any bonus/discount is deducted
     bonusAmount = 0;
     deductedDiscount = ledger.projectedBonusAmount + ledger.firstInstallmentDiscountBonus;
   } else if (ledger.isDisqualifiedByLate || ledger.paidCount < 5) {

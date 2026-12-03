@@ -39,9 +39,9 @@ const KycDocThumb = ({ label, url, onPreview }) => {
       onClick={() => onPreview({ label, url })}
       className="group relative flex flex-col bg-white border border-stone-200 hover:border-[#930303] rounded-xl overflow-hidden text-left cursor-pointer transition-all"
     >
-      <div className="h-20 w-full bg-stone-50 flex items-center justify-center overflow-hidden relative">
+      <div className="h-20 w-full bg-stone-100 flex items-center justify-center overflow-hidden relative">
         {isPdfUrl(url) ? (
-          <div className="flex flex-col items-center gap-0.5 text-stone-700">
+          <div className="flex flex-col items-center gap-0.5 text-stone-700 blur-[4px] group-hover:blur-none transition-all duration-200">
             <FileText size={20} className="text-[#930303]" />
             <span className="text-[9px] font-bold">PDF</span>
           </div>
@@ -49,11 +49,18 @@ const KycDocThumb = ({ label, url, onPreview }) => {
           <img
             src={url}
             alt={label}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+            className="w-full h-full object-cover blur-[6px] scale-105 group-hover:blur-none group-hover:scale-100 transition-all duration-200"
           />
         )}
-        <span className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
-          <ZoomIn size={14} className="text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+        {/* Default protected overlay (fades away on hover so clear photo shows) */}
+        <span className="pointer-events-none absolute inset-0 bg-stone-900/20 group-hover:opacity-0 transition-opacity duration-200 flex items-center justify-center">
+          <span className="px-2 py-0.5 rounded-full bg-white/90 text-stone-800 text-[9px] font-bold inline-flex items-center gap-1 shadow-xs">
+            <Lock size={9} className="text-[#930303]" /> KYC Protected
+          </span>
+        </span>
+        {/* Subtle full-preview badge on hover */}
+        <span className="pointer-events-none absolute bottom-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200 px-1.5 py-0.5 rounded bg-black/65 text-white text-[9px] font-semibold inline-flex items-center gap-0.5">
+          <ZoomIn size={10} /> Full
         </span>
       </div>
       <div className="px-2 py-1 text-[10px] font-bold text-[#930303] truncate border-t border-stone-100">
@@ -118,8 +125,10 @@ export const AdminGullak = () => {
   });
   const [cancelModal, setCancelModal] = useState({ open: false, reason: '', refundMode: 'Bank Transfer (NEFT)', refundReference: '' });
 
-  // Trace Detail Modal
+  // Trace Detail Modal & Branded Delete Popups (Zero browser prompt/confirm)
   const [selectedTrace, setSelectedTrace] = useState(null);
+  const [deleteTraceModal, setDeleteTraceModal] = useState({ open: false, plan: null, reason: '' });
+  const [permDeleteModal, setPermDeleteModal] = useState({ open: false, trace: null });
 
   // CMS Config Edit State
   const [cmsDraft, setCmsDraft] = useState(null);
@@ -292,21 +301,50 @@ export const AdminGullak = () => {
     }
   };
 
-  const handleDeleteToTrace = async (plan) => {
-    const reason = window.prompt(
-      `Move ${plan.gullakId} (${plan.subscriberDetails?.fullName}) to 60-Day Trace Vault?\n\nActive data will be cleared immediately and auto-purged permanently after 60 days.\nEnter reason:`,
-      'Removed by administrator'
-    );
-    if (reason === null) return;
+  const handleDeleteToTrace = (plan) => {
+    setDeleteTraceModal({
+      open: true,
+      plan,
+      reason: '',
+    });
+  };
+
+  const confirmDeleteToTrace = async (e) => {
+    e.preventDefault();
+    if (!deleteTraceModal.plan) return;
+    const reasonText = deleteTraceModal.reason.trim();
+    if (!reasonText) {
+      toast.error('Please enter a reason for deletion (this reason will be emailed to the user).');
+      return;
+    }
     setBusy(true);
     try {
-      const res = await gullakService.deletePlan(plan._id, reason);
-      toast.success(res.message || 'Moved to 60-day trace vault.');
-      if (selectedPlan?._id === plan._id) setSelectedPlan(null);
+      const res = await gullakService.deletePlan(deleteTraceModal.plan._id, reasonText);
+      toast.success(res.message || 'Moved to 60-day trace vault & user notified.');
+      if (selectedPlan?._id === deleteTraceModal.plan._id) setSelectedPlan(null);
+      setDeleteTraceModal({ open: false, plan: null, reason: '' });
       loadAll();
       window.dispatchEvent(new CustomEvent('bl-badges-refresh'));
     } catch (err) {
       toast.error(err.response?.data?.message || 'Delete failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmPermanentDeleteTrace = async () => {
+    if (!permDeleteModal.trace) return;
+    setBusy(true);
+    try {
+      const res = await gullakService.permanentDeleteTrace(permDeleteModal.trace._id);
+      toast.success(res.message || 'Trace record permanently deleted.');
+      if (selectedTrace?._id === permDeleteModal.trace._id) {
+        setSelectedTrace(null);
+      }
+      setPermDeleteModal({ open: false, trace: null });
+      loadAll();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Permanent deletion failed.');
     } finally {
       setBusy(false);
     }
@@ -345,58 +383,231 @@ export const AdminGullak = () => {
   };
 
   const printAdminReceipt = (plan, inst) => {
-    const win = window.open('', '_blank', 'width=850,height=700');
+    const win = window.open('', '_blank', 'width=920,height=780');
     if (!win) {
       toast.error('Please allow popups to print receipt.');
       return;
     }
+    const origin = window.location.origin;
+    const logoUrl = `${origin}/images/bl-jewels-logo.png`;
+    const bisUrl = `${origin}/images/bis-bureau-of-indian-standards.png`;
+    const cdnLogo =
+      'https://res.cloudinary.com/uuhuaten/image/upload/v1794913445/bl-jewels/branding/bl-jewels-official-logo-mwkl4c0d-fzya.png';
+    const dueDate = inst.dueDate ? formatDate(inst.dueDate) : '—';
+    const paidDate = inst.paidAt ? new Date(inst.paidAt).toLocaleString('en-IN') : '—';
+    const maturityDate = plan.maturityDate ? formatDate(plan.maturityDate) : '—';
+    const statusText = inst.isLate ? 'Paid (Late)' : 'Paid On Time';
+    const statusBg = inst.isLate ? '#fffbeb' : '#ecfdf5';
+    const statusColor = inst.isLate ? '#b45309' : '#047857';
+    const statusBorder = inst.isLate ? '#fde68a' : '#a7f3d0';
+
     const html = `
       <!doctype html>
       <html>
         <head>
-          <title>Shagun Gullak Receipt — ${plan.gullakId} (M${inst.monthNumber})</title>
+          <meta charset="utf-8" />
+          <title>BL Jewels — Shagun Gullak Receipt (${plan.gullakId} • M${inst.monthNumber})</title>
+          <link rel="preconnect" href="https://fonts.googleapis.com" />
+          <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+          <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
           <style>
-            body { font-family: 'Segoe UI', Arial, sans-serif; padding: 32px; color: #1c1917; }
-            .box { border: 1px solid #d6d3d1; border-radius: 14px; padding: 28px; max-width: 740px; margin: 0 auto; }
-            .top { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #930303; padding-bottom: 16px; margin-bottom: 20px; }
-            .brand { color: #930303; font-size: 22px; font-weight: 800; letter-spacing: 1px; }
-            .tag { font-size: 11px; color: #78716c; text-transform: uppercase; letter-spacing: 1.5px; }
-            table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 13px; }
-            td { padding: 8px 6px; border-bottom: 1px solid #f5f5f4; }
-            .label { color: #78716c; }
-            .val { font-weight: 700; text-align: right; }
-            .footer { margin-top: 26px; font-size: 11px; color: #78716c; display: flex; justify-content: space-between; }
+            @page { size: A4 portrait; margin: 10mm; }
+            * { box-sizing: border-box; }
+            body {
+              font-family: 'DM Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+              font-variant-numeric: tabular-nums lining-nums;
+              padding: 24px 16px 36px;
+              margin: 0;
+              color: #1c1410;
+              background: #f5f0e8;
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+            }
+            .box {
+              background: #ffffff;
+              border: 1.5px solid #dfcfb9;
+              border-radius: 18px;
+              max-width: 760px;
+              margin: 0 auto;
+              overflow: hidden;
+              box-shadow: 0 18px 48px rgba(28, 20, 16, 0.08);
+            }
+            .inner { padding: 26px 32px 24px; }
+            .top {
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              gap: 16px;
+              border-bottom: 1.5px solid #eadecf;
+              padding-bottom: 18px;
+              margin-bottom: 20px;
+            }
+            .logo { height: 46px; width: auto; max-width: 210px; object-fit: contain; display: block; }
+            .tag { font-size: 10.5px; color: #9c7d46; text-transform: uppercase; letter-spacing: 1.8px; font-weight: 700; margin-top: 6px; }
+            .badge {
+              display: inline-block;
+              padding: 4px 12px;
+              background: ${statusBg};
+              color: ${statusColor};
+              border: 1px solid ${statusBorder};
+              border-radius: 999px;
+              font-size: 10px;
+              font-weight: 800;
+              letter-spacing: 0.6px;
+              text-transform: uppercase;
+              margin-bottom: 4px;
+            }
+            .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 20px; }
+            .card { background: #faf7f2; border: 1px solid #eadecf; border-radius: 12px; padding: 13px 16px; font-size: 12px; line-height: 1.65; }
+            .card-title { font-size: 10px; text-transform: uppercase; letter-spacing: 1.3px; color: #930303; font-weight: 800; margin-bottom: 6px; border-bottom: 1px solid #eadecf; padding-bottom: 4px; }
+            table { width: 100%; border-collapse: collapse; font-size: 12.5px; border: 1px solid #eadecf; border-radius: 10px; overflow: hidden; }
+            th { background: #930303; color: #ffffff; text-align: left; padding: 10px 14px; font-size: 10.5px; letter-spacing: 0.9px; text-transform: uppercase; }
+            td { padding: 12px 14px; border-bottom: 1px solid #f1eae0; vertical-align: top; }
+            .amount { text-align: right; font-weight: 800; color: #930303; font-size: 16px; white-space: nowrap; }
+            .summary-strip {
+              margin-top: 16px;
+              padding: 14px 18px;
+              background: linear-gradient(135deg, #faf7f2 0%, #fffdf9 100%);
+              border: 1px solid #dfcfb9;
+              border-radius: 12px;
+              display: grid;
+              grid-template-columns: repeat(3, 1fr);
+              gap: 12px;
+            }
+            .stat-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.8px; color: #78716c; font-weight: 700; }
+            .stat-val { font-size: 15px; font-weight: 800; color: #1c1410; margin-top: 2px; }
+            .footer {
+              margin-top: 20px;
+              padding-top: 16px;
+              border-top: 1px dashed #d6c8b5;
+              font-size: 11px;
+              color: #57534e;
+              display: flex;
+              align-items: center;
+              justify-content: space-between;
+              gap: 14px;
+              line-height: 1.5;
+            }
+            .bis { display: flex; align-items: center; gap: 10px; }
+            .bis img { height: 30px; width: auto; object-fit: contain; }
+            .actions { text-align: center; margin-top: 18px; display: flex; justify-content: center; gap: 10px; }
+            .btn { background: #930303; color: #fff; border: none; padding: 10px 22px; border-radius: 10px; font-weight: 700; font-size: 12px; cursor: pointer; }
+            .btn-sec { background: #fff; color: #44403c; border: 1px solid #d6d3d1; padding: 10px 18px; border-radius: 10px; font-weight: 600; font-size: 12px; cursor: pointer; }
+            @media print {
+              body { padding: 0; background: #ffffff; }
+              .box { box-shadow: none; }
+              .actions { display: none !important; }
+            }
           </style>
         </head>
         <body>
           <div class="box">
-            <div class="top">
-              <div>
-                <div class="brand">BL JEWELS</div>
-                <div class="tag">Shagun Gullak 10+1 &bull; Installment Receipt</div>
+            <div class="inner">
+              <div class="top">
+                <div>
+                  <img src="${logoUrl}" onerror="this.onerror=null;this.src='${cdnLogo}';" alt="BL Jewels" class="logo" />
+                  <div class="tag">Shagun Gullak (10+1) &bull; Official Installment Receipt</div>
+                </div>
+                <div style="text-align:right;font-size:12px;line-height:1.65;">
+                  <div><span class="badge">${statusText}</span></div>
+                  <div><strong>Receipt No:</strong> ${inst.receiptNumber || 'SGR-VERIFIED'}</div>
+                  <div><strong>Gullak ID:</strong> <span style="color:#930303;font-weight:800;">${plan.gullakId}</span></div>
+                </div>
               </div>
-              <div style="text-align:right;font-size:12px;">
-                <div><strong>Receipt:</strong> ${inst.receiptNumber || 'SGR-VERIFIED'}</div>
-                <div><strong>Gullak ID:</strong> ${plan.gullakId}</div>
+
+              <div class="grid">
+                <div class="card">
+                  <div class="card-title">Subscriber &amp; Nominee</div>
+                  <div><strong>${plan.subscriberDetails?.fullName || 'Valued Patron'}</strong></div>
+                  <div>Mobile: ${plan.subscriberDetails?.phone || '—'}</div>
+                  <div>Email: ${plan.subscriberDetails?.email || '—'}</div>
+                  <div>Nominee: <strong>${plan.nomineeDetails?.name || '—'} (${plan.nomineeDetails?.relationship || '—'})</strong></div>
+                </div>
+                <div class="card">
+                  <div class="card-title">Payment &amp; Plan Metadata</div>
+                  <div><strong>Paid Timestamp:</strong> ${paidDate}</div>
+                  <div><strong>Installment Due:</strong> ${dueDate}</div>
+                  <div><strong>Payment Mode:</strong> <span style="text-transform:uppercase;">${inst.paymentMethod}</span> (${inst.paidBy || 'self'})</div>
+                  <div><strong>Transaction Ref:</strong> <span>${inst.transactionId || inst.razorpayPaymentId || 'VERIFIED'}</span></div>
+                </div>
               </div>
-            </div>
-            <table>
-              <tr><td class="label">Subscriber Name</td><td class="val">${plan.subscriberDetails?.fullName}</td></tr>
-              <tr><td class="label">Mobile / Email</td><td class="val">${plan.subscriberDetails?.phone} &bull; ${plan.subscriberDetails?.email}</td></tr>
-              <tr><td class="label">Nominee</td><td class="val">${plan.nomineeDetails?.name} (${plan.nomineeDetails?.relationship})</td></tr>
-              <tr><td class="label">Installment No.</td><td class="val">Month ${inst.monthNumber} of ${plan.tenureMonths} ${inst.isLate ? '(Late)' : '(On Time)'}</td></tr>
-              <tr><td class="label">Amount Paid</td><td class="val" style="color:#930303;font-size:16px;">${formatINR(inst.amountPaid)}</td></tr>
-              <tr><td class="label">Payment Mode</td><td class="val" style="text-transform:uppercase;">${inst.paymentMethod} (${inst.paidBy || 'self'})</td></tr>
-              <tr><td class="label">Transaction Ref</td><td class="val">${inst.transactionId || inst.razorpayPaymentId || '—'}</td></tr>
-              <tr><td class="label">Paid Timestamp</td><td class="val">${new Date(inst.paidAt).toLocaleString('en-IN')}</td></tr>
-              <tr><td class="label">Total Principal Deposited</td><td class="val">${formatINR(plan.totalPrincipalPaid)}</td></tr>
-            </table>
-            <div class="footer">
-              <span>100% Certified BIS 916 Hallmark Purity Guarantee</span>
-              <span>BL Jewels &bull; Suresh Mall, Civil Lines, Agra</span>
+
+              <table>
+                <thead>
+                  <tr>
+                    <th>Installment Description</th>
+                    <th>Schedule</th>
+                    <th>Status</th>
+                    <th style="text-align:right;">Amount Paid</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>
+                      <strong>Shagun Gullak 10+1 Monthly Installment (#${inst.monthNumber} of ${plan.tenureMonths})</strong><br/>
+                      <span style="font-size:11px;color:#78716c;">Advance purchase credit towards BIS 916 gold, diamond &amp; gemstone jewellery.</span>
+                    </td>
+                    <td>Month ${inst.monthNumber}/${plan.tenureMonths}</td>
+                    <td>${inst.isLate ? 'Late Paid' : 'On Time'}</td>
+                    <td class="amount">${formatINR(inst.amountPaid)}</td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <div class="summary-strip">
+                <div>
+                  <div class="stat-label">Installments Paid</div>
+                  <div class="stat-val">${plan.paidCount || inst.monthNumber} / ${plan.tenureMonths}</div>
+                </div>
+                <div>
+                  <div class="stat-label">Total Principal Deposited</div>
+                  <div class="stat-val" style="color:#930303;">${formatINR(plan.totalPrincipalPaid)}</div>
+                </div>
+                <div style="text-align:right;">
+                  <div class="stat-label">Plan Maturity Date</div>
+                  <div class="stat-val">${maturityDate}</div>
+                </div>
+              </div>
+
+              <div class="footer">
+                <div class="bis">
+                  <img src="${bisUrl}" onerror="this.style.display='none'" alt="BIS Hallmark" />
+                  <span>
+                    <strong style="color:#1c1410;">100% Certified BIS 916 Hallmark Purity Guarantee</strong><br/>
+                    Official Shagun Gullak Installment Receipt issued by BL Jewels.
+                  </span>
+                </div>
+                <div style="text-align:right;">
+                  <strong style="color:#930303;">BL Jewels Atelier</strong><br/>
+                  Suresh Mall, Civil Lines, Agra 282002
+                </div>
+              </div>
             </div>
           </div>
-          <script>window.onload = () => { window.print(); };</script>
+
+          <div class="actions">
+            <button class="btn" onclick="window.print()">Print / Save as PDF</button>
+            <button class="btn-sec" onclick="window.close()">Close</button>
+          </div>
+
+          <script>
+            window.addEventListener('load', () => {
+              const imgs = Array.from(document.images || []);
+              const waitImgs = Promise.all(
+                imgs.map((img) =>
+                  img.complete
+                    ? Promise.resolve()
+                    : new Promise((res) => {
+                        img.onload = res;
+                        img.onerror = res;
+                      })
+                )
+              );
+              Promise.race([waitImgs, new Promise((r) => setTimeout(r, 1200))]).then(() => {
+                setTimeout(() => window.print(), 180);
+              });
+            });
+          </script>
         </body>
       </html>
     `;
@@ -1077,13 +1288,24 @@ export const AdminGullak = () => {
                           </span>
                         </td>
                         <td className="py-3 px-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedTrace(tr)}
-                            className="px-3 py-1 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg text-[11px] font-semibold cursor-pointer"
-                          >
-                            View Trace
-                          </button>
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedTrace(tr)}
+                              className="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-800 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Eye size={12} /> View Trace
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => setPermDeleteModal({ open: true, trace: tr })}
+                              title="Permanently Delete Trace"
+                              className="px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Trash2 size={12} /> Permanent Delete
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1493,29 +1715,334 @@ export const AdminGullak = () => {
           document.body
         )}
 
-      {/* 60-DAY TRACE SNAPSHOT MODAL */}
+      {/* 60-DAY TRACE SNAPSHOT MODAL (CLEAN HUMAN-READABLE CARDS) */}
       {selectedTrace &&
         createPortal(
-          <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/60">
-            <div className="bg-white rounded-2xl max-w-2xl w-full p-5 max-h-[85vh] overflow-y-auto space-y-3 shadow-2xl border border-stone-200">
-              <div className="flex items-center justify-between border-b border-stone-200 pb-2">
-                <h3 className="text-sm font-bold text-stone-900">
-                  60-Day Trace Snapshot: {selectedTrace.identifier}
-                </h3>
+          <div
+            className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs"
+            onClick={() => setSelectedTrace(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-3xl max-w-3xl w-full max-h-[88vh] overflow-y-auto shadow-2xl border border-stone-200"
+            >
+              {/* Modal Header */}
+              <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-xs px-6 py-4 border-b border-stone-200 flex items-center justify-between gap-3">
+                <div>
+                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#FAF0ED] text-[#930303] border border-[#930303]/20 text-[10px] font-bold uppercase tracking-wider mb-1">
+                    {selectedTrace.entityType?.replaceAll('_', ' ')} &bull; 60-Day Archive
+                  </span>
+                  <h3 className="text-base font-bold text-stone-900 font-mono">
+                    {selectedTrace.identifier}
+                  </h3>
+                </div>
                 <button
                   type="button"
                   onClick={() => setSelectedTrace(null)}
+                  className="p-1.5 rounded-lg text-stone-400 hover:text-stone-800 hover:bg-stone-100 cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="p-6 space-y-5 text-xs">
+                {/* Deletion Metadata + Reason */}
+                <div className="p-4 rounded-2xl bg-red-50/75 border border-red-200 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-700">
+                    <span><strong>Deleted By:</strong> {selectedTrace.deletedByAdminName}</span>
+                    <span><strong>Deleted On:</strong> {formatDate(selectedTrace.deletedAt)}</span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold">
+                      Auto-Purge: {formatDate(selectedTrace.purgeAt)}
+                    </span>
+                  </div>
+                  <div className="pt-1 border-t border-red-200/70 text-red-900">
+                    <strong>Deletion Reason:</strong> {selectedTrace.deleteReason || 'Removed by administrator'}
+                  </div>
+                </div>
+
+                {/* Snapshot Content rendered cleanly as structured cards */}
+                {selectedTrace.snapshot?.plan ? (
+                  (() => {
+                    const p = selectedTrace.snapshot.plan;
+                    const vList = selectedTrace.snapshot.vouchers || [];
+                    const sub = p.subscriberDetails || {};
+                    const nom = p.nomineeDetails || {};
+                    return (
+                      <>
+                        {/* Financial KPI Row */}
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                          <div className="p-3 rounded-xl bg-[#FAF7F2] border border-stone-200">
+                            <p className="text-[10px] text-stone-500 uppercase font-semibold">Monthly Plan</p>
+                            <p className="text-sm font-bold text-stone-900 mt-0.5">{formatINR(p.monthlyAmount)}</p>
+                          </div>
+                          <div className="p-3 rounded-xl bg-[#FAF7F2] border border-stone-200">
+                            <p className="text-[10px] text-stone-500 uppercase font-semibold">Total Paid</p>
+                            <p className="text-sm font-bold text-[#930303] mt-0.5">{formatINR(p.totalPrincipalPaid)}</p>
+                          </div>
+                          <div className="p-3 rounded-xl bg-[#FAF7F2] border border-stone-200">
+                            <p className="text-[10px] text-stone-500 uppercase font-semibold">Installments</p>
+                            <p className="text-sm font-bold text-stone-900 mt-0.5">{p.paidCount || 0} / {p.tenureMonths || 10}</p>
+                          </div>
+                          <div className="p-3 rounded-xl bg-[#FAF7F2] border border-stone-200">
+                            <p className="text-[10px] text-stone-500 uppercase font-semibold">Last Status</p>
+                            <p className="text-xs font-bold text-stone-900 uppercase mt-1">{String(p.status || 'archived').replaceAll('_', ' ')}</p>
+                          </div>
+                        </div>
+
+                        {/* Subscriber & Nominee Details */}
+                        <div className="grid md:grid-cols-2 gap-4">
+                          <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-stone-200 space-y-1.5">
+                            <p className="font-bold text-[#930303] text-[10px] uppercase tracking-wider">Subscriber Details</p>
+                            <p><strong>Full Name:</strong> {sub.fullName || '—'}</p>
+                            <p><strong>Mobile:</strong> {sub.phone || '—'}</p>
+                            <p><strong>Email:</strong> {sub.email || '—'}</p>
+                            <p><strong>Aadhaar No.:</strong> <span className="font-mono">{sub.aadhaarNumber || sub.idProofNumber || '—'}</span></p>
+                            <p><strong>PAN No.:</strong> <span className="font-mono">{sub.panNumber || '—'}</span></p>
+                            {sub.address?.addressLine && (
+                              <p>
+                                <strong>Address:</strong> {sub.address.addressLine}, {sub.address.city}, {sub.address.state} — {sub.address.pincode}
+                              </p>
+                            )}
+                            <p><strong>KYC Status:</strong> <span className="uppercase font-bold">{sub.kycStatus || '—'}</span></p>
+                            <div className="grid grid-cols-3 gap-2 pt-1.5">
+                              <KycDocThumb label="Aadhaar Front" url={sub.aadhaarFrontUrl} onPreview={setPreviewDoc} />
+                              <KycDocThumb label="Aadhaar Back" url={sub.aadhaarBackUrl} onPreview={setPreviewDoc} />
+                              <KycDocThumb label="PAN Card" url={sub.panCardUrl} onPreview={setPreviewDoc} />
+                            </div>
+                          </div>
+
+                          <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-stone-200 space-y-1.5">
+                            <p className="font-bold text-[#930303] text-[10px] uppercase tracking-wider">Nominee Details</p>
+                            <p><strong>Nominee Name:</strong> {nom.name || '—'}</p>
+                            <p><strong>Relationship:</strong> {nom.relationship || '—'}</p>
+                            <p><strong>Mobile:</strong> {nom.phone || '—'}</p>
+                            <p><strong>Nominee Aadhaar:</strong> <span className="font-mono">{nom.aadhaarNumber || nom.idNumber || '—'}</span></p>
+                            <p><strong>Nominee PAN:</strong> <span className="font-mono">{nom.panNumber || '—'}</span></p>
+                            {nom.address?.addressLine && (
+                              <p>
+                                <strong>Address:</strong> {nom.address.addressLine}, {nom.address.city}, {nom.address.state} — {nom.address.pincode}
+                              </p>
+                            )}
+                            <div className="grid grid-cols-3 gap-2 pt-1.5">
+                              <KycDocThumb label="Nominee Front" url={nom.aadhaarFrontUrl} onPreview={setPreviewDoc} />
+                              <KycDocThumb label="Nominee Back" url={nom.aadhaarBackUrl} onPreview={setPreviewDoc} />
+                              <KycDocThumb label="Nominee PAN" url={nom.panCardUrl} onPreview={setPreviewDoc} />
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Vouchers Snapshot if any */}
+                        {vList.length > 0 && (
+                          <div className="p-4 rounded-2xl border border-stone-200 space-y-2">
+                            <p className="font-bold text-stone-900">Archived Vouchers ({vList.length})</p>
+                            <div className="flex flex-wrap gap-2">
+                              {vList.map((v, i) => (
+                                <span key={i} className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 font-mono text-[11px]">
+                                  {v.code} • {formatINR(v.totalValue)} ({v.isUsed ? 'Used' : 'Unused'})
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()
+                ) : selectedTrace.snapshot?.user ? (
+                  <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-stone-200 space-y-2">
+                    <p className="font-bold text-[#930303] text-[10px] uppercase tracking-wider">Deleted Customer Account Summary</p>
+                    <p><strong>Name:</strong> {selectedTrace.snapshot.user.name || '—'}</p>
+                    <p><strong>Email:</strong> {selectedTrace.snapshot.user.email || '—'}</p>
+                    <p><strong>Phone:</strong> {selectedTrace.snapshot.user.phone || '—'}</p>
+                    <p>
+                      <strong>Linked Archive Counts:</strong>{' '}
+                      {(selectedTrace.snapshot.gullakPlans || []).length} Gullak Plan(s) &bull;{' '}
+                      {(selectedTrace.snapshot.orders || []).length} Order(s) &bull;{' '}
+                      {(selectedTrace.snapshot.tickets || []).length} Support Ticket(s)
+                    </p>
+                  </div>
+                ) : (
+                  <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200 text-stone-600">
+                    {selectedTrace.summary}
+                  </div>
+                )}
+
+                {/* Collapsible Technical JSON only if needed */}
+                <details className="text-[11px] text-stone-500">
+                  <summary className="cursor-pointer font-semibold hover:text-stone-800">
+                    Technical Audit Raw Data (Optional)
+                  </summary>
+                  <pre className="mt-2 p-3 bg-stone-900 text-stone-100 rounded-xl text-[10.5px] overflow-x-auto max-h-60">
+                    {JSON.stringify(selectedTrace.snapshot, null, 2)}
+                  </pre>
+                </details>
+
+                {/* Modal Footer Actions */}
+                <div className="pt-3 border-t border-stone-200 flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setPermDeleteModal({ open: true, trace: selectedTrace })}
+                    className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 size={14} /> Permanently Delete from Vault
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTrace(null)}
+                    className="px-4 py-2 border border-stone-200 text-stone-700 rounded-xl text-xs font-semibold cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* BRANDED ARCHIVE-TO-TRACE REASON POPUP (REPLACES BROWSER WINDOW.PROMPT) */}
+      {deleteTraceModal.open && deleteTraceModal.plan &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[10010] flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs"
+            onClick={() => !busy && setDeleteTraceModal({ open: false, plan: null, reason: '' })}
+          >
+            <form
+              onSubmit={confirmDeleteToTrace}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-stone-200 space-y-4 text-xs"
+            >
+              <div className="flex items-start justify-between border-b border-stone-200 pb-3">
+                <div>
+                  <h3 className="text-base font-bold text-stone-900">Delete Plan &amp; Move to 60-Day Trace Vault</h3>
+                  <p className="text-[11px] font-mono text-[#930303] font-bold mt-0.5">
+                    {deleteTraceModal.plan.gullakId} &bull; {deleteTraceModal.plan.subscriberDetails?.fullName}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setDeleteTraceModal({ open: false, plan: null, reason: '' })}
                   className="p-1 text-stone-400 hover:text-stone-800 cursor-pointer"
                 >
                   <X size={16} />
                 </button>
               </div>
-              <p className="text-xs text-stone-600">
-                <strong>Deleted By:</strong> {selectedTrace.deletedByAdminName} &bull; <strong>Auto-Purge Date:</strong> {formatDate(selectedTrace.purgeAt)}
+
+              <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 space-y-1">
+                <p className="font-bold">Paid EMIs Protected + Email Notification Sent</p>
+                <p className="text-[11px] leading-relaxed">
+                  Any paid installments ({formatINR(deleteTraceModal.plan.totalPrincipalPaid)}) automatically convert into a 7-month <strong>Shopping Voucher</strong> in the user&apos;s dashboard (usable in Showroom &amp; Online Checkout). The plan record stays visible to{' '}
+                  <strong>{deleteTraceModal.plan.subscriberDetails?.email}</strong> for 60 days alongside your deletion reason below.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <label className="block font-bold text-stone-800">Reason for Deletion *</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    'KYC Documents Mismatch / Verification Failed',
+                    'Duplicate Application Entry',
+                    'Removed per Subscriber Request',
+                    'Test / Incomplete Entry',
+                  ].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setDeleteTraceModal((prev) => ({ ...prev, reason: preset }))}
+                      className={`px-2.5 py-1 rounded-full text-[11px] border cursor-pointer transition-colors ${
+                        deleteTraceModal.reason === preset
+                          ? 'bg-[#930303] text-white border-[#930303] font-semibold'
+                          : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-[#930303]'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  rows={3}
+                  required
+                  placeholder="Write exact reason for deleting this Shagun Gullak plan (sent to subscriber email)..."
+                  value={deleteTraceModal.reason}
+                  onChange={(e) => setDeleteTraceModal((prev) => ({ ...prev, reason: e.target.value }))}
+                  className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:border-[#930303]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-stone-100">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setDeleteTraceModal({ open: false, plan: null, reason: '' })}
+                  className="px-4 py-2 border border-stone-200 rounded-xl font-semibold text-stone-700 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="px-5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <Trash2 size={14} />
+                  <span>{busy ? 'Archiving & Sending Mail...' : 'Delete, Archive & Email User'}</span>
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )}
+
+      {/* BRANDED PERMANENT DELETE FROM 60-DAY VAULT CONFIRMATION POPUP */}
+      {permDeleteModal.open && permDeleteModal.trace &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[10015] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
+            onClick={() => !busy && setPermDeleteModal({ open: false, trace: null })}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-red-200 space-y-4 text-xs"
+            >
+              <div className="flex items-start justify-between border-b border-stone-200 pb-3">
+                <div className="flex items-center gap-2 text-red-700">
+                  <ShieldAlert size={20} />
+                  <h3 className="text-base font-bold text-stone-900">Permanent Delete Confirmation</h3>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setPermDeleteModal({ open: false, trace: null })}
+                  className="p-1 text-stone-400 hover:text-stone-800 cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <p className="text-stone-700 leading-relaxed">
+                Are you sure you want to <strong>permanently purge</strong>{' '}
+                <span className="font-mono font-bold text-[#930303]">{permDeleteModal.trace.identifier}</span> ({permDeleteModal.trace.displayName}) from the 60-Day Trace Vault?
+                <br />
+                <span className="text-red-700 font-semibold">This action removes the trace snapshot immediately and cannot be undone.</span>
               </p>
-              <pre className="p-3 bg-stone-900 text-stone-100 rounded-xl text-[11px] overflow-x-auto max-h-96">
-                {JSON.stringify(selectedTrace.snapshot, null, 2)}
-              </pre>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setPermDeleteModal({ open: false, trace: null })}
+                  className="px-4 py-2 border border-stone-200 rounded-xl font-semibold text-stone-700 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={confirmPermanentDeleteTrace}
+                  className="px-5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <Trash2 size={14} />
+                  <span>{busy ? 'Purging...' : 'Yes, Permanently Delete'}</span>
+                </button>
+              </div>
             </div>
           </div>,
           document.body

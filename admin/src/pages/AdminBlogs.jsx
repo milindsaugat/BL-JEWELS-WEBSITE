@@ -184,9 +184,9 @@ export const AdminBlogs = () => {
       if (categoryFilter !== 'all' && b.category !== categoryFilter) return false;
       if (
         q &&
-        !b.title.toLowerCase().includes(q) &&
+        !(b.title || '').toLowerCase().includes(q) &&
         !(b.excerpt || '').toLowerCase().includes(q) &&
-        !(b.seo?.metaKeywords || []).some((k) => k.toLowerCase().includes(q))
+        !(b.seo?.metaKeywords || []).some((k) => (k || '').toLowerCase().includes(q))
       ) {
         return false;
       }

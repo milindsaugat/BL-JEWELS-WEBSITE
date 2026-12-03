@@ -1,6 +1,19 @@
 import { getDbStatus } from '../config/db.js';
+import mongoose from 'mongoose';
 import Review from '../models/Review.js';
+import Product from '../models/Product.js';
 import { memoryStore } from '../config/memoryStore.js';
+
+const syncProductRatings = async (productId) => {
+  if (!productId || !mongoose.isValidObjectId(productId) || !getDbStatus()) return;
+  const stats = await Review.aggregate([
+    { $match: { product: new mongoose.Types.ObjectId(productId) } },
+    { $group: { _id: '$product', avg: { $avg: '$rating' }, count: { $sum: 1 } } },
+  ]);
+  const average = stats[0]?.avg ? Math.round(stats[0].avg * 10) / 10 : 0;
+  const count = stats[0]?.count || 0;
+  await Product.findByIdAndUpdate(productId, { $set: { ratings: { average, count } } }).catch(() => {});
+};
 
 export const getFeaturedReviews = async (req, res) => {
   try {
@@ -34,6 +47,12 @@ export const getProductReviews = async (req, res) => {
     const { productId } = req.params;
 
     if (getDbStatus()) {
+      if (!mongoose.isValidObjectId(productId)) {
+        const prod = await Product.findOne({ slug: productId }).select('_id');
+        if (!prod) return res.json({ success: true, count: 0, reviews: [] });
+        const reviews = await Review.find({ product: prod._id }).sort({ createdAt: -1 });
+        return res.json({ success: true, count: reviews.length, reviews });
+      }
       const reviews = await Review.find({ product: productId }).sort({ createdAt: -1 });
       return res.json({ success: true, count: reviews.length, reviews });
     } else {
@@ -73,6 +92,7 @@ export const addReview = async (req, res) => {
 
     if (getDbStatus()) {
       const review = await Review.create(reviewData);
+      await syncProductRatings(reviewData.product);
       return res.status(201).json({ success: true, review });
     } else {
       const review = {
@@ -112,6 +132,7 @@ export const createDirectReview = async (req, res) => {
 
     if (getDbStatus()) {
       const review = await Review.create(reviewData);
+      await syncProductRatings(reviewData.product);
       return res.status(201).json({ success: true, review });
     } else {
       const review = {
@@ -126,14 +147,23 @@ export const createDirectReview = async (req, res) => {
   }
 };
 
+const REVIEW_UPDATABLE_FIELDS = [
+  'userName', 'location', 'rating', 'title', 'comment', 'piece',
+  'verifiedPurchase', 'isFeatured', 'images', 'image', 'userImage',
+];
+
 export const updateReview = async (req, res) => {
   try {
     const { id } = req.params;
-    const updates = req.body;
+    const updates = {};
+    for (const key of REVIEW_UPDATABLE_FIELDS) {
+      if (req.body[key] !== undefined) updates[key] = req.body[key];
+    }
 
     if (getDbStatus()) {
       const updated = await Review.findByIdAndUpdate(id, updates, { new: true });
       if (!updated) return res.status(404).json({ success: false, message: 'Review not found' });
+      await syncProductRatings(updated.product);
       return res.json({ success: true, review: updated });
     } else {
       const idx = memoryStore.reviews.findIndex(r => r._id === id);
@@ -151,7 +181,8 @@ export const deleteReview = async (req, res) => {
     const { id } = req.params;
 
     if (getDbStatus()) {
-      await Review.findByIdAndDelete(id);
+      const deleted = await Review.findByIdAndDelete(id);
+      if (deleted?.product) await syncProductRatings(deleted.product);
       return res.json({ success: true, message: 'Review deleted successfully' });
     } else {
       const idx = memoryStore.reviews.findIndex(r => r._id === id);

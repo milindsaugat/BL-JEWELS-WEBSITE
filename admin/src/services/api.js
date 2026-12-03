@@ -67,6 +67,7 @@ export const legalService = {
 
 export const productService = {
   getProducts: (params) => api.get('/products', { params }).then(res => res.data),
+  getAdminProducts: () => api.get('/products/admin/all').then(res => res.data),
   createProduct: (data) => api.post('/products', data).then(res => res.data),
   updateProduct: (id, data) => api.put(`/products/${id}`, data).then(res => res.data),
   deleteProduct: (id) => api.delete(`/products/${id}`).then(res => res.data),
@@ -117,10 +118,7 @@ export const occasionService = {
   deleteOccasion: (id) => api.delete(`/occasions/${id}`).then(res => res.data),
 };
 
-export const settingService = {
-  getSettings: () => api.get('/settings').then(res => res.data),
-  updateSettings: (data) => api.put('/settings', data).then(res => res.data),
-};
+export const settingService = settingsService;
 
 export const reviewService = {
   getReviews: () => api.get('/reviews').then(res => res.data),
@@ -207,6 +205,7 @@ export const gullakService = {
   cancelPlan: (id, data) => api.post(`/gullak/admin/plans/${id}/cancel`, data).then((res) => res.data),
   deletePlan: (id, reason) => api.delete(`/gullak/admin/plans/${id}`, { data: { reason } }).then((res) => res.data),
   getTraces: () => api.get('/gullak/admin/traces').then((res) => res.data),
+  permanentDeleteTrace: (id) => api.delete(`/gullak/admin/traces/${id}`).then((res) => res.data),
   getConfig: () => api.get('/gullak/config').then((res) => res.data),
   updateConfig: (data) => api.put('/gullak/admin/config', data).then((res) => res.data),
   triggerCronSweep: (manual = true) =>

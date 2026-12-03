@@ -36,7 +36,15 @@ export const GullakQuickPayModal = ({ isOpen, onClose, initialGullakId = '', onP
   const [receipt, setReceipt] = useState(null);
 
   useEffect(() => {
-    if (isOpen && initialGullakId) {
+    if (!isOpen) {
+      setErrorMsg('');
+      setReceipt(null);
+      setPlanSummary(null);
+      setPayerName('');
+      setPaying(false);
+      return;
+    }
+    if (initialGullakId) {
       setGullakIdInput(initialGullakId);
       handleLookup(null, initialGullakId);
     }
@@ -86,19 +94,25 @@ export const GullakQuickPayModal = ({ isOpen, onClose, initialGullakId = '', onP
           razorpay_payment_id: rzpPayload.razorpay_payment_id,
           razorpay_signature: rzpPayload.razorpay_signature,
           payerName: payerName.trim() || undefined,
-          paidBy: 'guest',
+          paidBy: initRes.paidBy || 'guest',
         });
         setReceipt(verRes.receipt);
         if (onPaidSuccess) onPaidSuccess(verRes);
       };
 
-      if (!sdkLoaded || isMock) {
-        // Test/Mock Razorpay confirmation
+      if (isMock) {
+        // Test/Mock Razorpay confirmation (only when backend explicitly returns test order_sg_*)
         await finalizeVerification({
           razorpay_order_id: initRes.order.id,
           razorpay_payment_id: `pay_sg_${Date.now()}`,
           razorpay_signature: `sig_sg_${Date.now()}`,
         });
+        setPaying(false);
+        return;
+      }
+
+      if (!sdkLoaded || typeof window.Razorpay !== 'function') {
+        setErrorMsg('Razorpay payment gateway failed to load. Please check your connection and retry.');
         setPaying(false);
         return;
       }
@@ -123,6 +137,10 @@ export const GullakQuickPayModal = ({ isOpen, onClose, initialGullakId = '', onP
         modal: {
           ondismiss: () => setPaying(false),
         },
+      });
+      rzp.on('payment.failed', (resp) => {
+        setErrorMsg(`Payment failed: ${resp.error?.description || resp.error?.reason || 'Transaction declined'}`);
+        setPaying(false);
       });
       rzp.open();
     } catch (err) {

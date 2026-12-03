@@ -7,7 +7,7 @@ import {
   updateCoupon,
   deleteCoupon,
 } from '../controllers/couponController.js';
-import { optionalAuth } from '../middleware/auth.js';
+import { protect, adminOnly, optionalAuth } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -16,9 +16,9 @@ router.get('/public', getPublicCoupons);
 router.post('/validate', optionalAuth, validateCoupon);
 
 // Executive Admin management routes
-router.get('/', getCoupons);
-router.post('/', createCoupon);
-router.put('/:id', updateCoupon);
-router.delete('/:id', deleteCoupon);
+router.get('/', protect, adminOnly, getCoupons);
+router.post('/', protect, adminOnly, createCoupon);
+router.put('/:id', protect, adminOnly, updateCoupon);
+router.delete('/:id', protect, adminOnly, deleteCoupon);
 
 export default router;

@@ -30,7 +30,7 @@ const gullakVoucherSchema = new mongoose.Schema(
     },
     redemptionType: {
       type: String,
-      enum: ['maturity_10_plus_1', 'early_8th_month', 'early_6th_month', 'no_bonus_principal', 'user_cancelled'],
+      enum: ['maturity_10_plus_1', 'early_8th_month', 'early_6th_month', 'no_bonus_principal', 'user_cancelled', 'admin_deleted'],
       required: true,
     },
     principalAmount: {

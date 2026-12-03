@@ -110,7 +110,7 @@ export const AdminBanners = () => {
       await bannerService.updateBanner(banner._id, { isActive: !banner.isActive });
       fetchBanners();
     } catch {
-      alert('Failed to update banner status');
+      toast.error('Failed to update banner status');
     }
   };
 
@@ -120,7 +120,7 @@ export const AdminBanners = () => {
       await bannerService.deleteBanner(id);
       fetchBanners();
     } catch {
-      alert('Failed to delete banner');
+      toast.error('Failed to delete banner');
     }
   };
 

@@ -112,7 +112,7 @@ export const AdminReviews = () => {
         setFormData((prev) => ({ ...prev, userImage: res.url }));
       }
     } catch (err) {
-      alert('Upload failed: ' + (err.message || 'Error'));
+      toast.error('Upload failed: ' + (err.message || 'Error'));
     } finally {
       setUploadingCustomerImg(false);
     }
@@ -128,7 +128,7 @@ export const AdminReviews = () => {
         setFormData((prev) => ({ ...prev, image: res.url }));
       }
     } catch (err) {
-      alert('Upload failed: ' + (err.message || 'Error'));
+      toast.error('Upload failed: ' + (err.message || 'Error'));
     } finally {
       setUploadingJewelryImg(false);
     }
@@ -146,7 +146,7 @@ export const AdminReviews = () => {
       setReviews((prev) =>
         prev.map((r) => (r._id === rev._id ? { ...r, isFeatured: !newStatus } : r))
       );
-      alert('Failed to update review status');
+      toast.error('Failed to update review status');
     }
   };
 
@@ -156,7 +156,7 @@ export const AdminReviews = () => {
       await reviewService.deleteReview(id);
       fetchReviews();
     } catch {
-      alert('Delete failed');
+      toast.error('Delete failed');
     }
   };
 

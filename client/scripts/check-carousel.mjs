@@ -28,8 +28,8 @@ const setup = (reduced = false) => {
     ResizeObserver: class { observe() {} disconnect() {} },
     getComputedStyle: () => ({ columnGap: '24px' }),
   };
-  const useCarousel = vm.runInNewContext(source + '\nuseCarousel;', context);
-  const carousel = useCarousel('test');
+  const runCarouselHook = vm.runInNewContext(source + '\nuseCarousel;', context);
+  const carousel = runCarouselHook('test');
   carousel.sliderRef.current = el;
   const cleanup = effects[0]();
   const tick = () => {

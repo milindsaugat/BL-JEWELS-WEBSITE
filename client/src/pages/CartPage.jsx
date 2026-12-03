@@ -55,10 +55,10 @@ export const CartPage = () => {
         code: couponInput.trim(),
         cartTotal: subtotal,
         cartItems: items.map((item) => ({
-          productId: item.productId || item._id || item.product,
-          name: item.name,
-          categoryName: item.categoryName || item.category?.name || '',
-          metal: item.metal,
+          productId: item.product?._id || item.productId || item._id || item.product,
+          name: item.product?.name || item.name || '',
+          categoryName: item.product?.categoryName || item.product?.category?.name || item.categoryName || '',
+          metal: item.product?.metal || item.metal || '',
         })),
       });
 

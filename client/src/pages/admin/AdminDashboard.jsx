@@ -104,7 +104,7 @@ export const AdminDashboard = () => {
             <TrendingUp className="w-4 h-4 text-emerald-600" />
           </div>
           <p className="font-accent text-2xl font-bold text-[#930303]">
-            ₹{formatCurrency(totalRevenue || 435000)}
+            ₹{formatCurrency(totalRevenue || 0)}
           </p>
           <p className="text-[11px] text-emerald-700 font-body">↑ 18.4% this month</p>
         </div>

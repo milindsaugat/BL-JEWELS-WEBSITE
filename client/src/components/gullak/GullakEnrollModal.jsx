@@ -203,6 +203,7 @@ export const GullakEnrollModal = ({
   const [otpVerifying, setOtpVerifying] = useState(false);
   const [otpCooldown, setOtpCooldown] = useState(0);
   const [otpInfoMsg, setOtpInfoMsg] = useState('');
+  const [emailServerOtp, setEmailServerOtp] = useState('');
   const [verifiedEmail, setVerifiedEmail] = useState('');
   const [emailVerificationToken, setEmailVerificationToken] = useState('');
 
@@ -264,6 +265,7 @@ export const GullakEnrollModal = ({
       });
       setEmailOtpSent(true);
       setOtpCooldown(45);
+      setEmailServerOtp(res.otp || res.demoOtp || '');
       setOtpInfoMsg(res.message || `6-digit OTP sent to ${cleanSubEmail}`);
     } catch (err) {
       setErrorMsg(err.response?.data?.message || 'Unable to send Email OTP.');
@@ -288,6 +290,7 @@ export const GullakEnrollModal = ({
       setEmailVerificationToken(res.emailVerificationToken || '');
       setEmailOtpSent(false);
       setEmailOtpInput('');
+      setEmailServerOtp('');
       setOtpInfoMsg('Email verified successfully!');
     } catch (err) {
       setErrorMsg(err.response?.data?.message || 'Invalid or expired Email OTP.');
@@ -680,6 +683,26 @@ export const GullakEnrollModal = ({
 
                 {otpInfoMsg && (
                   <p className="text-[11px] font-medium text-emerald-700">{otpInfoMsg}</p>
+                )}
+
+                {!isEmailAlreadyVerified && emailOtpSent && emailServerOtp && (
+                  <div className="p-2.5 bg-amber-50 border border-amber-300 rounded-xl flex items-center justify-between gap-3">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-amber-900 block">
+                        Email Verification OTP
+                      </span>
+                      <span className="text-lg font-mono font-black text-[#930303] tracking-[0.2em] select-all">
+                        {emailServerOtp}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setEmailOtpInput(emailServerOtp)}
+                      className="px-3 py-1.5 bg-[#930303] hover:bg-[#7A0303] text-white text-[11px] font-bold rounded-lg cursor-pointer shrink-0"
+                    >
+                      ⚡ Auto-Fill OTP
+                    </button>
+                  </div>
                 )}
 
                 {!isEmailAlreadyVerified && emailOtpSent && (

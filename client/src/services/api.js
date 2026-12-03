@@ -29,6 +29,12 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
+    const reqUrl = String(error.config?.url || '');
+    const isAuthAttempt = /\/auth\/(login|register|forgot-password|verify-otp|reset-password)/.test(reqUrl);
+    if (error.response?.status === 401 && !isAuthAttempt && localStorage.getItem('bl_access_token')) {
+      localStorage.removeItem('bl_access_token');
+      localStorage.removeItem('bl_user');
+    }
     return Promise.reject(error);
   }
 );
@@ -84,6 +90,8 @@ export const orderService = {
   updateStatus: (id, statusData) => api.patch(`/orders/${id}/status`, statusData).then(res => res.data),
   markViewed: (id) => api.patch(`/orders/${id}/view`).then(res => res.data),
   markAllViewed: () => api.post('/orders/mark-all-viewed').then(res => res.data),
+  cancelUnpaidOrder: (id, reason = 'Razorpay payment cancelled or failed before completion') =>
+    api.post(`/auth/orders/${id}/action`, { action: 'cancel', reason }).then(res => res.data),
 };
 
 export const couponService = {

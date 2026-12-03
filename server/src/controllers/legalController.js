@@ -1,6 +1,7 @@
 import LegalPage from '../models/LegalPage.js';
 import { getDbStatus } from '../config/db.js';
 import { memoryStore } from '../config/memoryStore.js';
+import { sanitizeEditorialHtml } from '../utils/sanitizeHtml.js';
 
 const DEFAULT_PRIVACY_POLICY = {
   title: 'Privacy Policy',
@@ -231,7 +232,7 @@ export const createLegalPage = async (req, res) => {
         title: String(title).trim(),
         slug: cleanSlug,
         summary: String(summary || '').trim(),
-        content: String(content).trim(),
+        content: sanitizeEditorialHtml(content).trim(),
         isPublished: isPublished !== false,
         order: Number(order) || 0,
         lastUpdated: new Date(),
@@ -251,7 +252,7 @@ export const createLegalPage = async (req, res) => {
       title: String(title).trim(),
       slug: cleanSlug,
       summary: String(summary || '').trim(),
-      content: String(content).trim(),
+      content: sanitizeEditorialHtml(content).trim(),
       isPublished: isPublished !== false,
       order: Number(order) || 0,
       lastUpdated: new Date(),
@@ -292,7 +293,7 @@ export const updateLegalPage = async (req, res) => {
 
       if (title !== undefined) page.title = String(title).trim();
       if (summary !== undefined) page.summary = String(summary).trim();
-      if (content !== undefined) page.content = String(content).trim();
+      if (content !== undefined) page.content = sanitizeEditorialHtml(content).trim();
       if (isPublished !== undefined) page.isPublished = Boolean(isPublished);
       if (order !== undefined) page.order = Number(order) || 0;
       page.lastUpdated = new Date();
@@ -310,7 +311,7 @@ export const updateLegalPage = async (req, res) => {
     if (title !== undefined) page.title = String(title).trim();
     if (slug !== undefined) page.slug = String(slug).trim().toLowerCase();
     if (summary !== undefined) page.summary = String(summary).trim();
-    if (content !== undefined) page.content = String(content).trim();
+    if (content !== undefined) page.content = sanitizeEditorialHtml(content).trim();
     if (isPublished !== undefined) page.isPublished = Boolean(isPublished);
     if (order !== undefined) page.order = Number(order) || 0;
     page.lastUpdated = new Date();

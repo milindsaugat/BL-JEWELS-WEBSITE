@@ -220,6 +220,7 @@ export const AccountGullakPanel = () => {
     subscriberPhone: plan.subscriberDetails?.phone,
     subscriberEmail: plan.subscriberDetails?.email,
     nomineeName: plan.nomineeDetails?.name,
+    nomineeRelationship: plan.nomineeDetails?.relationship,
     monthNumber: inst.monthNumber,
     tenureMonths: plan.tenureMonths,
     amountPaid: inst.amountPaid,
@@ -231,6 +232,7 @@ export const AccountGullakPanel = () => {
     paidAt: inst.paidAt,
     paidBy: inst.paidBy,
     dueDate: inst.dueDate,
+    maturityDate: plan.maturityDate,
   });
 
   if (loading) {
@@ -380,6 +382,27 @@ export const AccountGullakPanel = () => {
                 </span>
               )}
             </div>
+
+            {activePlan.isArchivedTrace && (
+              <div className="p-4 rounded-xl bg-red-50 border border-red-200 space-y-1.5 text-xs text-red-950">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-bold text-red-900">
+                    Closed / Removed by BL Jewels Administration
+                  </p>
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold text-[10px]">
+                    Record retained for {activePlan.daysRemainingInDashboard || 60} day(s) (till {formatDate(activePlan.purgeAt)})
+                  </span>
+                </div>
+                <p>
+                  <strong>Reason:</strong> {activePlan.deleteReason}
+                </p>
+                {activePlan.totalPrincipalPaid > 0 && (
+                  <p className="text-emerald-800 font-semibold pt-0.5">
+                    ✓ Your paid EMIs ({formatINR(activePlan.totalPrincipalPaid)}) have been converted into a direct Shopping Voucher below — redeem at BL Jewels Store or apply at Online Checkout!
+                  </p>
+                )}
+              </div>
+            )}
 
             {activePlan.status === 'pending_kyc_verification' && (
               <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200 text-xs text-amber-950">
@@ -703,8 +726,8 @@ export const AccountGullakPanel = () => {
               </div>
             </div>
 
-            {/* Allow KYC re-upload if proof is pending or rejected */}
-            {['pending', 'rejected'].includes(activePlan.subscriberDetails?.kycStatus) && (
+            {/* Allow KYC re-upload only on non-archived plans if proof is pending or rejected */}
+            {!activePlan.isArchivedTrace && ['pending', 'rejected'].includes(activePlan.subscriberDetails?.kycStatus) && (
               <form onSubmit={handleSubmitMissingKyc} className="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-3 text-xs">
                 <p className="font-bold text-amber-950">
                   Submit / Re-Upload KYC Documents (Aadhaar Front, Back &amp; PAN Card)
@@ -757,51 +780,58 @@ export const AccountGullakPanel = () => {
               </form>
             )}
           </div>
+        </div>
+      )}
 
-          {/* VOUCHERS WALLET */}
-          {vouchers.length > 0 && (
-            <div className="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 space-y-3">
+      {/* VOUCHERS WALLET (Always visible even after 60-day archived plan purge so paid EMI credit is never lost) */}
+      {vouchers.length > 0 && (
+        <div className="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
               <h3 className="text-sm font-bold text-stone-900">Your Shagun Gullak Vouchers</h3>
-              <div className="grid sm:grid-cols-2 gap-3">
-                {vouchers.map((v) => (
-                  <div key={v._id} className="p-4 rounded-xl border border-dashed border-[#C9A44A] bg-[#FAF7F2] space-y-1.5 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-base font-black text-[#930303]">{v.code}</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard?.writeText(v.code);
-                          setCopiedVoucher(v.code);
-                          setTimeout(() => setCopiedVoucher(''), 1800);
-                        }}
-                        className="px-2.5 py-1 bg-white border border-stone-200 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer"
-                      >
-                        {copiedVoucher === v.code ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
-                        {copiedVoucher === v.code ? 'Copied' : 'Copy'}
-                      </button>
-                    </div>
-                    <p className="font-bold text-stone-900">
-                      Value: {formatINR(v.totalValue)} <span className="font-normal text-stone-500">(Principal {formatINR(v.principalAmount)} + Bonus {formatINR(v.bonusAmount)})</span>
-                    </p>
-                    <p className="text-[11px] text-stone-500">
-                      Valid till: <strong>{formatDate(v.validUntil)}</strong> &bull; {v.isUsed ? 'REDEEMED' : 'SHOWROOM + ONLINE CHECKOUT READY'}
-                    </p>
-                    {!v.isUsed && (
-                      <div className="pt-1 flex items-center justify-between gap-2 border-t border-[#C9A44A]/30">
-                        <span className="text-[10px] text-stone-600">Use at Showroom or apply code at Online Checkout</span>
-                        <Link
-                          to="/collections"
-                          className="text-[10px] font-bold text-[#930303] hover:underline shrink-0"
-                        >
-                          Shop &amp; Claim →
-                        </Link>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
+              <p className="text-[11px] text-stone-500">
+                Redeem at any BL Jewels Showroom or apply your voucher code at Online Checkout
+              </p>
             </div>
-          )}
+          </div>
+          <div className="grid sm:grid-cols-2 gap-3">
+            {vouchers.map((v) => (
+              <div key={v._id} className="p-4 rounded-xl border border-dashed border-[#C9A44A] bg-[#FAF7F2] space-y-1.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-base font-black text-[#930303]">{v.code}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(v.code);
+                      setCopiedVoucher(v.code);
+                      setTimeout(() => setCopiedVoucher(''), 1800);
+                    }}
+                    className="px-2.5 py-1 bg-white border border-stone-200 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    {copiedVoucher === v.code ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
+                    {copiedVoucher === v.code ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+                <p className="font-bold text-stone-900">
+                  Value: {formatINR(v.totalValue)} <span className="font-normal text-stone-500">(Principal {formatINR(v.principalAmount)} + Bonus {formatINR(v.bonusAmount)})</span>
+                </p>
+                <p className="text-[11px] text-stone-500">
+                  Valid till: <strong>{formatDate(v.validUntil)}</strong> &bull; {v.isUsed ? 'REDEEMED' : 'SHOWROOM + ONLINE CHECKOUT READY'}
+                </p>
+                {!v.isUsed && (
+                  <div className="pt-1 flex items-center justify-between gap-2 border-t border-[#C9A44A]/30">
+                    <span className="text-[10px] text-stone-600">Use at Showroom or apply code at Online Checkout</span>
+                    <Link
+                      to="/collections"
+                      className="text-[10px] font-bold text-[#930303] hover:underline shrink-0"
+                    >
+                      Shop &amp; Claim →
+                    </Link>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

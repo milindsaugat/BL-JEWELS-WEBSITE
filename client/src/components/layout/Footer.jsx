@@ -38,14 +38,14 @@ const YtIcon = () => (
 // ─── Data ─────────────────────────────────────────────────────────────────────
 const exploreLinks = [
   ['All Jewellery',      '/collections'],
-  ['Gold Jewellery',     '/collections/gold'],
-  ['Diamond Jewellery',  '/collections/diamond'],
-  ['Silver Jewellery',   '/collections/silver'],
+  ['Gold Jewellery',     '/collections?metal=gold'],
+  ['Diamond Jewellery',  '/collections?metal=diamond'],
+  ['Silver Jewellery',   '/collections?metal=silver'],
   ['Bridal Jewellery',   '/collections/bridal-heritage'],
   ['Necklaces',          '/collections/necklaces'],
   ['Rings',              '/collections/rings'],
   ['Earrings',           '/collections/earrings'],
-  ['Bangles & Kadas',    '/collections/bangles-kadas'],
+  ['Bangles & Bracelets', '/collections/bangles-bracelets'],
 ];
 
 const careLinks = [

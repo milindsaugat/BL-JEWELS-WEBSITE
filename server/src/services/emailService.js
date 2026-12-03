@@ -1321,3 +1321,134 @@ export const sendGullakKycRejectedEmail = async ({
     return { sent: false, reason: err.message };
   }
 };
+
+/**
+ * Shagun Gullak — Plan Removed / Archived Notification Email (with Admin Reason)
+ */
+export const sendGullakPlanDeletedEmail = async ({
+  to,
+  subscriberName,
+  gullakId,
+  reason = 'Removed by administrator',
+  monthlyAmount = 0,
+  totalPrincipalPaid = 0,
+  purgeDate = null,
+  voucherCode = '',
+  voucherValue = 0,
+  voucherValidUntil = null,
+}) => {
+  if (!to || !isEmailConfigured()) {
+    return { sent: false, reason: !to ? 'no_recipient' : 'smtp_not_configured' };
+  }
+
+  try {
+    const { user, pass } = getSmtpCredentials();
+    const transporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user, pass },
+    });
+
+    const baseUrl = (process.env.CLIENT_URL || 'https://client-six-eta-24.vercel.app').replace(/\/$/, '');
+    const dashboardUrl = `${baseUrl}/account?tab=gullak`;
+    const contactUrl = `${baseUrl}/contact`;
+    const safeName = escapeHtml(subscriberName || 'Valued Patron');
+    const safeId = escapeHtml(gullakId || '');
+    const safeReason = escapeHtml(reason || 'Removed by administrator');
+    const safeVoucher = escapeHtml(voucherCode || '');
+    const formattedMonthly = `₹${Number(monthlyAmount || 0).toLocaleString('en-IN')}`;
+    const formattedPrincipal = `₹${Number(totalPrincipalPaid || 0).toLocaleString('en-IN')}`;
+    const formattedVoucherVal = `₹${Number(voucherValue || 0).toLocaleString('en-IN')}`;
+    const formattedPurge = purgeDate
+      ? new Date(purgeDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+      : '60 days';
+    const formattedValid = voucherValidUntil
+      ? new Date(voucherValidUntil).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+      : '7 months';
+
+    await transporter.sendMail({
+      from: `"BL Jewels — Shagun Gullak" <${user}>`,
+      to,
+      replyTo: user,
+      subject: voucherCode
+        ? `Important Notice: Shagun Gullak (${safeId}) Closed — Your ${formattedVoucherVal} Voucher Ready`
+        : `Important Notice: Shagun Gullak (${safeId}) Removed by Administration`,
+      headers: getDeliverabilityHeaders(user),
+      text: `Namaste ${safeName}, Your Shagun Gullak record (${safeId}, ${formattedMonthly}/mo, Total Paid ${formattedPrincipal}) has been closed by BL Jewels Administration. Reason: ${safeReason}.${voucherCode ? ` Your paid EMI amount has been converted into Shopping Voucher ${voucherCode} worth ${formattedVoucherVal} (valid till ${formattedValid}) for BL Jewels Store & Online Checkout.` : ''} Record stays visible in your dashboard for 60 days (till ${formattedPurge}). View at ${dashboardUrl}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+        ${EMAIL_HEAD_FONTS}
+        <body style="margin:0;padding:0;background-color:#FAF7F2;color:#292321;">
+          <table width="100%" cellpadding="0" cellspacing="0" style="padding:36px 16px;background-color:#FAF7F2;">
+            <tr>
+              <td align="center">
+                <table width="100%" cellpadding="0" cellspacing="0" class="email-container" style="max-width:560px;background:#FFFFFF;border-radius:24px;overflow:hidden;box-shadow:0 10px 36px rgba(28,20,16,0.07);border:1px solid #EADECF;">
+                  <tr>
+                    <td align="center" style="padding:28px;border-bottom:1px solid #F3EDE5;">
+                      <img src="${BRAND_LOGO_URL}" alt="BL Jewels" height="46" style="height:46px;display:block;margin:0 auto;border:0;" />
+                      <p style="margin:10px 0 0;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#930303;">Shagun Gullak &bull; Record Update Notice</p>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="content-padding" style="padding:30px 34px;">
+                      <h2 style="margin:0 0 10px;font-size:20px;color:#1C1410;">Shagun Gullak Plan Removed</h2>
+                      <p style="margin:0 0 18px;font-size:13.5px;line-height:1.65;color:#57534E;">
+                        Namaste <strong>${safeName}</strong>, this is to inform you that your Shagun Gullak record (<strong>${safeId}</strong>) has been closed and moved to our 60-day audit archive by BL Jewels Administration.
+                      </p>
+
+                      <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:16px;padding:16px 20px;margin-bottom:20px;">
+                        <p style="margin:0 0 4px;font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:#991B1B;">Reason Shared by Administration</p>
+                        <p style="margin:0;font-size:13.5px;color:#7F1D1D;line-height:1.55;">${safeReason}</p>
+                      </div>
+
+                      <div style="background:#FAF7F2;border:1px solid #E9DEC9;border-radius:16px;padding:16px 18px;margin-bottom:20px;">
+                        <table width="100%" cellpadding="4" cellspacing="0" style="font-size:12.5px;color:#292321;">
+                          <tr><td style="color:#78716C;">Gullak ID</td><td align="right" style="font-weight:700;color:#930303;">${safeId}</td></tr>
+                          <tr><td style="color:#78716C;">Monthly Plan</td><td align="right" style="font-weight:600;">${formattedMonthly}/mo</td></tr>
+                          <tr><td style="color:#78716C;">Paid EMI Principal</td><td align="right" style="font-weight:700;">${formattedPrincipal}</td></tr>
+                          <tr><td style="color:#78716C;">Dashboard History Retention</td><td align="right" style="font-weight:600;">60 Days (Till ${formattedPurge})</td></tr>
+                        </table>
+                      </div>
+
+                      ${
+                        voucherCode
+                          ? `
+                      <div style="background:linear-gradient(135deg,#ECFDF5 0%,#FAF7F2 100%);border:1.5px dashed #10B981;border-radius:18px;padding:18px 20px;margin-bottom:20px;text-align:center;">
+                        <p style="margin:0 0 4px;font-size:10.5px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:#047857;">
+                          Your Paid EMIs Are 100% Protected &bull; Shopping Voucher Issued
+                        </p>
+                        <p style="margin:6px 0 4px;font-size:24px;font-weight:800;color:#930303;letter-spacing:2px;">${safeVoucher}</p>
+                        <p style="margin:0 0 6px;font-size:14px;font-weight:700;color:#1C1410;">Voucher Value: ${formattedVoucherVal} (Valid till ${formattedValid})</p>
+                        <p style="margin:0;font-size:11.5px;color:#065F46;line-height:1.5;">
+                          Saved in your User Dashboard — redeem at any <strong>BL Jewels Showroom</strong> or apply at <strong>Online Checkout</strong> on your next jewellery purchase.
+                        </p>
+                      </div>
+                      `
+                          : ''
+                      }
+
+                      <p style="margin:0 0 22px;font-size:12.5px;line-height:1.6;color:#57534E;">
+                        This plan record will remain visible in your User Dashboard for <strong>60 days</strong> (until ${formattedPurge}). For any queries, call <strong>074549 86610</strong>.
+                      </p>
+
+                      <div style="text-align:center;">
+                        <a href="${voucherCode ? dashboardUrl : contactUrl}" style="display:inline-block;padding:12px 26px;background:#930303;color:#FFFFFF;text-decoration:none;border-radius:12px;font-size:12.5px;font-weight:700;">
+                          ${voucherCode ? 'View Voucher & Record in Dashboard' : 'Contact BL Jewels Support'} &rarr;
+                        </a>
+                      </div>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        </body>
+        </html>
+      `,
+    });
+    return { sent: true };
+  } catch (err) {
+    console.warn('sendGullakPlanDeletedEmail error:', err.message);
+    return { sent: false, reason: err.message };
+  }
+};

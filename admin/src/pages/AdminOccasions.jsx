@@ -185,10 +185,10 @@ export const AdminOccasions = () => {
     }
   };
 
-  const filteredOccasions = occasions.filter((o) =>
-    o.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    o.badge.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredOccasions = occasions.filter((o) => {
+    const q = searchQuery.toLowerCase();
+    return (o.title || '').toLowerCase().includes(q) || (o.badge || '').toLowerCase().includes(q);
+  });
 
   return (
     <div className="space-y-6">

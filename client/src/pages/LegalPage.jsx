@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, Link, useLocation } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -14,6 +14,7 @@ import {
   Check,
 } from 'lucide-react';
 import { legalService } from '../services/api';
+import { processEditorialHtml } from '../utils/editorialHtml';
 
 export const LegalPage = () => {
   const { slug: paramSlug } = useParams();
@@ -32,6 +33,11 @@ export const LegalPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+
+  const sanitizedContent = useMemo(
+    () => processEditorialHtml(page?.content || '').sanitizedHtml,
+    [page?.content]
+  );
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -286,7 +292,7 @@ export const LegalPage = () => {
                 {/* Render HTML content safely */}
                 <div
                   className="legal-content-body space-y-6 text-sm sm:text-base leading-relaxed text-stone-700 font-body"
-                  dangerouslySetInnerHTML={{ __html: page.content }}
+                  dangerouslySetInnerHTML={{ __html: sanitizedContent }}
                 />
 
                 {/* Document Footer Verification */}

@@ -1,6 +1,7 @@
 import Blog from '../models/Blog.js';
 import { getDbStatus } from '../config/db.js';
 import { memoryStore } from '../config/memoryStore.js';
+import { sanitizeEditorialHtml } from '../utils/sanitizeHtml.js';
 
 const slugify = (text = '') =>
   String(text)
@@ -16,13 +17,10 @@ const estimateReadTime = (html = '') => {
   return Math.max(1, Math.ceil(words / 200));
 };
 
-// Strip executable tags/attributes while keeping editorial rich-text markup intact
-const sanitizeEditorialHtml = (html = '') =>
-  String(html)
-    .replace(/<\s*(script|iframe|object|embed|style|link|meta)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
-    .replace(/<\s*(script|iframe|object|embed|style|link|meta)[^>]*\/?>/gi, '')
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1=$2#$2');
+const BLOG_UPDATABLE_FIELDS = [
+  'title', 'slug', 'excerpt', 'content', 'coverImage', 'category',
+  'authorName', 'authorRole', 'tags', 'seo', 'isPublished', 'isFeatured', 'readTimeMinutes',
+];
 
 const normalizeKeywords = (val) => {
   if (Array.isArray(val)) return val.map((k) => String(k).trim()).filter(Boolean);
@@ -349,7 +347,10 @@ export const createBlog = async (req, res) => {
 export const updateBlog = async (req, res) => {
   try {
     const { id } = req.params;
-    const updates = { ...req.body };
+    const updates = {};
+    for (const key of BLOG_UPDATABLE_FIELDS) {
+      if (req.body[key] !== undefined) updates[key] = req.body[key];
+    }
 
     if (updates.title) updates.title = String(updates.title).trim();
     if (updates.slug) updates.slug = slugify(updates.slug);

@@ -8,18 +8,18 @@ import {
   updateReview,
   deleteReview,
 } from '../controllers/reviewController.js';
-import { optionalAuth } from '../middleware/auth.js';
+import { protect, adminOnly, optionalAuth } from '../middleware/auth.js';
 
 const router = express.Router();
 
 // Specific routes first before wildcard :id / :productId
 router.get('/featured', getFeaturedReviews);
-router.get('/all', getAllReviews);
+router.get('/all', protect, adminOnly, getAllReviews);
 router.get('/', getFeaturedReviews);
 
-router.post('/', optionalAuth, createDirectReview);
-router.put('/:id', updateReview);
-router.delete('/:id', deleteReview);
+router.post('/', protect, adminOnly, createDirectReview);
+router.put('/:id', protect, adminOnly, updateReview);
+router.delete('/:id', protect, adminOnly, deleteReview);
 
 router.get('/product/:productId', getProductReviews);
 router.get('/:productId', getProductReviews);

@@ -267,10 +267,20 @@ export const createOffer = async (req, res) => {
  * PUT /api/v1/offers/:id
  * Admin update offer or toggle status
  */
+const OFFER_UPDATABLE_FIELDS = [
+  'title', 'badge', 'subtitle', 'discountType', 'discountValue', 'bannerImage',
+  'targetCategories', 'targetProducts', 'startDate', 'endDate', 'placement',
+  'showHeroSectionSale', 'showPopupModal', 'popupDelaySeconds', 'ctaText',
+  'ctaLink', 'couponCode', 'isActive',
+];
+
 export const updateOffer = async (req, res) => {
   try {
     const { id } = req.params;
-    const updates = { ...req.body };
+    const updates = {};
+    for (const key of OFFER_UPDATABLE_FIELDS) {
+      if (req.body[key] !== undefined) updates[key] = req.body[key];
+    }
 
     if (updates.placement === 'section') {
       updates.showHeroSectionSale = true;

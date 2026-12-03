@@ -45,6 +45,8 @@ export function getISTSlotInfo(now = new Date()) {
  * 2. Sends 3x/day email reminders starting `reminderDaysBefore` (5 days) before due date.
  * 3. Guarantees idempotent once-per-slot delivery using `reminderSlotsSent[dateKey]`.
  */
+let sweepInFlight = false;
+
 export async function runGullakSweep({ forceManual = false } = {}) {
   const summary = {
     sweptAt: new Date().toISOString(),
@@ -55,10 +57,18 @@ export async function runGullakSweep({ forceManual = false } = {}) {
     skippedReason: null,
   };
 
+  if (sweepInFlight) {
+    summary.skippedReason = 'sweep_in_progress';
+    return summary;
+  }
+
   if (!getDbStatus()) {
     summary.skippedReason = 'db_disconnected';
     return summary;
   }
+
+  sweepInFlight = true;
+  try {
 
   const config = await getOrCreateGullakConfig();
   const { dateKey, slotKey, slotLabel } = getISTSlotInfo(new Date());
@@ -145,6 +155,9 @@ export async function runGullakSweep({ forceManual = false } = {}) {
             }
 
             if (!forceManual) {
+              if (!nextInst.reminderSlotsSent || typeof nextInst.reminderSlotsSent.set !== 'function') {
+                nextInst.reminderSlotsSent = new Map(Object.entries(nextInst.reminderSlotsSent || {}));
+              }
               nextInst.reminderSlotsSent.set(dateKey, [...sentToday, effectiveSlot]);
             }
             nextInst.lastReminderAt = now;
@@ -160,6 +173,9 @@ export async function runGullakSweep({ forceManual = false } = {}) {
   }
 
   return summary;
+  } finally {
+    sweepInFlight = false;
+  }
 }
 
 let schedulerInterval = null;

@@ -99,7 +99,7 @@ export const GlobalSeoSync = () => {
     return () => {
       active = false;
     };
-  }, [pathname]);
+  }, []);
 
   // Article detail and product detail pages apply their own dedicated SeoHead
   const isDetailManaged = pathname.startsWith('/blog/') || pathname.startsWith('/products/');

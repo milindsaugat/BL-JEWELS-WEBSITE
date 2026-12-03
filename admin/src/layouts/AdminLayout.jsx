@@ -231,10 +231,6 @@ export const AdminLayout = () => {
                         badgeStyle = active
                           ? 'bg-amber-200 text-amber-950'
                           : 'bg-amber-600 text-white';
-                      } else if (badgeKey === 'products') {
-                        badgeStyle = active
-                          ? 'bg-white/25 text-white'
-                          : 'bg-stone-200 text-stone-700 font-medium';
                       }
 
                       return (
@@ -401,7 +397,7 @@ export const AdminLayout = () => {
                                   : 'bg-blue-100 text-blue-800'
                               }`}
                             >
-                              {alert.type.replaceAll('_', ' ')}
+                              {String(alert.type || 'alert').replaceAll('_', ' ')}
                             </span>
                           </div>
                           <p className="text-xs font-semibold text-stone-800 mt-0.5">{alert.subscriberName}</p>
@@ -494,8 +490,10 @@ export const AdminLayout = () => {
           </div>
         </header>
 
-        <main className="min-w-0 w-full px-4 sm:px-6 pt-[84px] pb-6">
-          <Outlet />
+        <main className="min-w-0 w-full px-4 sm:px-6 pt-[84px] pb-6 min-h-[calc(100vh-84px)]">
+          <div key={location.pathname} className="bl-admin-panel">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

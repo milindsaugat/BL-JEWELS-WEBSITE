@@ -6,7 +6,7 @@ import {
   updateBanner,
   deleteBanner,
 } from '../controllers/bannerController.js';
-import { protect, adminOnly, optionalAuth } from '../middleware/auth.js';
+import { protect, adminOnly } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -14,7 +14,7 @@ const router = express.Router();
 router.get('/', getBanners);
 
 // Admin: manage all banners
-router.get('/all', optionalAuth, getAllBanners);
+router.get('/all', protect, adminOnly, getAllBanners);
 router.post('/', protect, adminOnly, createBanner);
 router.put('/:id', protect, adminOnly, updateBanner);
 router.delete('/:id', protect, adminOnly, deleteBanner);

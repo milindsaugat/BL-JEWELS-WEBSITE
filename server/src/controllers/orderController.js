@@ -37,7 +37,11 @@ export const getOrderById = async (req, res) => {
       if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
       return res.json({ success: true, order });
     } else {
-      const order = memoryStore.orders.find(o => o._id === id || o.orderNumber === id);
+      const order = memoryStore.orders.find(
+        o =>
+          (o._id === id || o.orderNumber === id) &&
+          (req.user.role === 'admin' || String(o.user) === String(req.user._id || req.user.id))
+      );
       if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
       return res.json({ success: true, order });
     }
@@ -68,7 +72,7 @@ export const updateOrderStatus = async (req, res) => {
 
     if (getDbStatus()) {
       if (nextStatus === 'cancelled') {
-        const order = await cancelInventoryOrder({ _id: id }, note);
+        const order = await cancelInventoryOrder({ _id: id }, note, '', '', { allowAdminOverride: true });
         return res.json({ success: true, order });
       }
       const order = await Order.findById(id);
@@ -77,6 +81,20 @@ export const updateOrderStatus = async (req, res) => {
       if (nextStatus) {
         if (order.status === 'cancelled') {
           return res.status(400).json({ message: 'A cancelled order cannot be reopened. Create a new order.' });
+        }
+        if (nextStatus === 'returned' && order.inventoryReserved) {
+          const Product = (await import('../models/Product.js')).default;
+          for (const item of order.items || []) {
+            if (item.snapshot?.variant?.sku) {
+              await Product.updateOne(
+                { _id: item.product, 'variants.sku': item.snapshot.variant.sku },
+                { $inc: { 'variants.$.stock': item.quantity } }
+              );
+            }
+          }
+          order.inventoryReserved = false;
+        } else if (nextStatus === 'delivered') {
+          order.inventoryReserved = false;
         }
         order.status = nextStatus;
         order.statusHistory.push({
@@ -119,7 +137,11 @@ export const updateOrderStatus = async (req, res) => {
       await order.save();
       return res.json({ success: true, order });
     } else {
-      const order = memoryStore.orders.find(o => o._id === id || o.orderNumber === id);
+      const order = memoryStore.orders.find(
+        o =>
+          (o._id === id || o.orderNumber === id) &&
+          (req.user.role === 'admin' || String(o.user) === String(req.user._id || req.user.id))
+      );
       if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
 
       if (nextStatus) {

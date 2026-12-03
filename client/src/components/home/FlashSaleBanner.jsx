@@ -42,55 +42,24 @@ const FlipBox = ({ value, label }) => {
 };
 
 export const FlashSaleBanner = ({ offer = null, config = null }) => {
-  // If explicitly disabled, do not render
-  if (offer && (offer.isActive === false || offer.showHeroSectionSale === false)) {
-    return null;
-  }
-  if (!offer && config && config.enabled === false) {
-    return null;
-  }
-
-  // Use dynamic offer values from Admin (Coupons & Offers -> Festival Offers)
-  const badgeText = offer?.badge || config?.badgeText || 'DHANTERAS & DIWALI MAHOTSAV';
-  const topNotice = offer?.topNotice || config?.topNotice || 'LIMITED PERIOD AUSPICIOUS SALE';
-  const title = offer?.title || config?.title || 'Auspicious Diwali & Dhanteras Gold Mahotsav';
-  const subtitle =
-    offer?.subtitle ||
-    config?.subtitle ||
-    'Flat 15% Auspicious Rebate on all 22K (916) BIS Hallmarked Necklaces, Chokers & Bridal Sets.';
-  const promoCode = offer?.couponCode || config?.promoCode || 'SHUBH10';
-  const ctaText = offer?.ctaText || config?.ctaText || 'EXPLORE FESTIVE SALE';
-  const ctaLink = offer?.ctaLink || config?.ctaLink || '/collections/necklaces';
-  const image =
-    offer?.bannerImage ||
-    config?.image ||
-    'https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&w=1200&q=80';
-
-  // Format category slugs to readable names (e.g. "choker-sets" -> "Choker Sets")
-  const validOn = offer?.targetCategories?.length
-    ? offer.targetCategories.map((c) =>
-        c
-          .split('-')
-          .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-          .join(' ')
-      )
-    : config?.validOn?.length
-    ? config.validOn
-    : ['Necklaces', 'Choker Sets', 'Bridal Heritage'];
-
-  const targetDate = offer?.endDate
-    ? new Date(offer.endDate)
-    : config?.targetDate
-    ? new Date(config.targetDate)
-    : DEFAULT_TARGET_DATE;
+  const isDisabled =
+    (offer && (offer.isActive === false || offer.showHeroSectionSale === false)) ||
+    (!offer && config && config.enabled === false);
 
   const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0 });
   const [copied, setCopied] = useState(false);
 
+  const targetDateMs = offer?.endDate
+    ? +new Date(offer.endDate)
+    : config?.targetDate
+    ? +new Date(config.targetDate)
+    : +DEFAULT_TARGET_DATE;
+
   // Live countdown calculation to target date
   useEffect(() => {
+    if (isDisabled) return;
     const calculateTime = () => {
-      const difference = +targetDate - +new Date();
+      const difference = targetDateMs - +new Date();
       if (difference > 0) {
         setTimeLeft({
           days: Math.floor(difference / (1000 * 60 * 60 * 24)),
@@ -106,7 +75,35 @@ export const FlashSaleBanner = ({ offer = null, config = null }) => {
     calculateTime();
     const timer = setInterval(calculateTime, 1000);
     return () => clearInterval(timer);
-  }, [offer?.endDate, config?.targetDate]);
+  }, [isDisabled, targetDateMs]);
+
+  if (isDisabled) return null;
+
+  const badgeText = offer?.badge || config?.badgeText || 'DHANTERAS & DIWALI MAHOTSAV';
+  const topNotice = offer?.topNotice || config?.topNotice || 'LIMITED PERIOD AUSPICIOUS SALE';
+  const title = offer?.title || config?.title || 'Auspicious Diwali & Dhanteras Gold Mahotsav';
+  const subtitle =
+    offer?.subtitle ||
+    config?.subtitle ||
+    'Flat 15% Auspicious Rebate on all 22K (916) BIS Hallmarked Necklaces, Chokers & Bridal Sets.';
+  const promoCode = offer?.couponCode || config?.promoCode || 'SHUBH10';
+  const ctaText = offer?.ctaText || config?.ctaText || 'EXPLORE FESTIVE SALE';
+  const ctaLink = offer?.ctaLink || config?.ctaLink || '/collections/necklaces';
+  const image =
+    offer?.bannerImage ||
+    config?.image ||
+    'https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&w=1200&q=80';
+
+  const validOn = offer?.targetCategories?.length
+    ? offer.targetCategories.map((c) =>
+        c
+          .split('-')
+          .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+          .join(' ')
+      )
+    : config?.validOn?.length
+    ? config.validOn
+    : ['Necklaces', 'Choker Sets', 'Bridal Heritage'];
 
   // Promo Code Copy interaction
   const handleCopyCode = () => {

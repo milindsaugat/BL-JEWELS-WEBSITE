@@ -25,7 +25,9 @@ const safeUser = u => ({
 export const sendCode = purpose => async (req, res) => {
   const email = emailOf(req);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return res.status(400).json({ message: 'Enter a valid email.' });
-  if (!getDbStatus() || !process.env.JWT_SECRET || !isEmailConfigured()) return res.status(503).json({ message: 'Email sign-in is not available yet. Please try again later.' });
+  if (!getDbStatus() || !process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' && !isEmailConfigured())) {
+    return res.status(503).json({ message: 'Email sign-in is not available yet. Please try again later.' });
+  }
   try {
     const now = new Date();
     const otp = String(crypto.randomInt(100000, 1000000));
@@ -33,7 +35,7 @@ export const sendCode = purpose => async (req, res) => {
     await Challenge.findOneAndUpdate({ email, purpose, sentAt: { $lt: new Date(Date.now() - 60000) } },
       { $set: { digest: digest(email, purpose, otp), attempts: 0, sentAt: now, expiresAt: new Date(Date.now() + 600000) } }, { upsert: true });
     const user = await User.findOne({ email });
-    if (purpose === 'login' || user) {
+    if ((purpose === 'login' || user) && isEmailConfigured()) {
       try {
         await nodemailer.createTransport({ service: 'gmail', auth: { user: process.env.EMAIL_USER || process.env.SMTP_USER, pass: (process.env.EMAIL_APP_PASSWORD || process.env.SMTP_PASS).replace(/\s/g, '') } }).sendMail({
           from: process.env.EMAIL_USER || process.env.SMTP_USER, to: email,
@@ -44,7 +46,12 @@ export const sendCode = purpose => async (req, res) => {
         console.warn('customerController mail send error:', mailErr.message);
       }
     }
-    res.json({ success: true, message: 'Verification code generated.', otp, demoOtp: otp, retryAfter: 60 });
+    res.json({
+      success: true,
+      message: 'Verification code sent to your email.',
+      retryAfter: 60,
+      ...(process.env.NODE_ENV !== 'production' ? { otp, demoOtp: otp } : {}),
+    });
   } catch (error) {
     if (error.code === 11000) return res.status(429).json({ message: 'Please wait 60 seconds before requesting another code.' });
     res.status(503).json({ message: 'Could not send email. Please try again later.' });
@@ -126,7 +133,10 @@ export const saveAddresses = async (req, res) => {
     const keys = ['label', 'name', 'phone', 'line1', 'line2', 'city', 'state', 'pincode'];
     const addresses = list.map(a => Object.fromEntries(keys.map(k => [k, String(a[k] || '').trim().slice(0, 200)])));
     if (addresses.some(a => !a.name || !a.line1 || !a.city || !a.state || !/^\d{6}$/.test(a.pincode) || !/^[+\d\s-]{7,20}$/.test(a.phone) || !['Home','Office','Other'].includes(a.label))) return res.status(400).json({ message: 'Complete every address and use a valid phone and six-digit PIN.' });
-    req.user.addresses = addresses.map((a, i) => ({ ...a, isDefault: i === 0 })); await req.user.save();
+    req.user.addresses = addresses.map((a, i) => ({ ...a, isDefault: i === 0 }));
+    if (typeof req.user.save === 'function') {
+      await req.user.save();
+    }
     res.json({ success: true, user: safeUser(req.user) });
   } catch { res.status(503).json({ message: 'Could not save addresses.' }); }
 };

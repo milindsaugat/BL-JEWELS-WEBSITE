@@ -9,7 +9,6 @@ const fileFilter = (req, file, cb) => {
     'image/jpg',
     'image/png',
     'image/webp',
-    'image/svg+xml',
     'image/gif',
     'image/avif',
     'video/mp4',
@@ -20,15 +19,11 @@ const fileFilter = (req, file, cb) => {
     'application/pdf',
   ];
 
-  if (
-    allowedMimeTypes.includes(file.mimetype) ||
-    file.mimetype.startsWith('video/') ||
-    file.mimetype.startsWith('image/') ||
-    file.mimetype === 'application/pdf'
-  ) {
+  const isSvg = file.mimetype === 'image/svg+xml' || /\.svg$/i.test(file.originalname || '');
+  if (!isSvg && (allowedMimeTypes.includes(file.mimetype) || file.mimetype.startsWith('video/'))) {
     cb(null, true);
   } else {
-    cb(new Error(`Unsupported file type: ${file.mimetype}. Only images (JPEG, PNG, WEBP) and PDF documents are allowed.`), false);
+    cb(new Error(`Unsupported file type: ${file.mimetype}. Only raster images (JPEG, PNG, WEBP, GIF, AVIF), videos, and PDF documents are allowed.`), false);
   }
 };
 

@@ -381,11 +381,8 @@ export const AdminCoupons = () => {
     if (!file) return;
 
     setUploadingImage(true);
-    const fd = new FormData();
-    fd.append('image', file);
-
     try {
-      const res = await uploadService.uploadImage(fd);
+      const res = await uploadService.uploadImage(file, 'bl-jewels/offers');
       if (res.url) {
         setOfferForm((prev) => ({ ...prev, bannerImage: res.url }));
         toast.success('Banner image uploaded to Cloudinary CDN');
@@ -839,8 +836,8 @@ export const AdminCoupons = () => {
                           <div className="flex items-center gap-2 mt-2">
                             <span className="text-xs font-bold text-[#930303] bg-red-50 border border-red-200 px-2 py-0.5 rounded">
                               {offer.discountType === 'percentage'
-                                ? `${offer.discountValue}% Off`
-                                : `₹${offer.discountValue.toLocaleString('en-IN')} Flat Off`}
+                                ? `${Number(offer.discountValue || 0)}% Off`
+                                : `₹${Number(offer.discountValue || 0).toLocaleString('en-IN')} Flat Off`}
                             </span>
 
                             {offer.couponCode && (

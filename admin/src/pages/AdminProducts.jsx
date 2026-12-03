@@ -167,7 +167,7 @@ export const AdminProducts = () => {
     setError('');
     try {
       const [pRes, cRes, sRes] = await Promise.all([
-        api.get('/products/admin/all').catch(() => api.get('/products?limit=100')),
+        api.get('/products/admin/all'),
         categoryService.getCategories(),
         settingService.getSettings().catch(() => null),
       ]);
@@ -580,7 +580,7 @@ export const AdminProducts = () => {
         if (updated && updated._id) {
           setProducts((prev) => prev.map((p) => (p._id === editingId ? { ...p, ...updated } : p)));
         } else {
-          productService.getProducts({ limit: 100 }).then((refreshed) => {
+          productService.getAdminProducts().then((refreshed) => {
             const list = refreshed?.products || refreshed?.data?.products || refreshed?.data || [];
             if (Array.isArray(list) && list.length > 0) setProducts(list);
           }).catch(() => {});
@@ -594,7 +594,7 @@ export const AdminProducts = () => {
           setForm((f) => ({ ...f, _id: created._id, slug: created.slug || f.slug }));
           setProducts((prev) => [created, ...prev]);
         } else {
-          productService.getProducts({ limit: 100 }).then((refreshed) => {
+          productService.getAdminProducts().then((refreshed) => {
             const list = refreshed?.products || refreshed?.data?.products || refreshed?.data || [];
             if (Array.isArray(list) && list.length > 0) setProducts(list);
           }).catch(() => {});
@@ -642,7 +642,8 @@ export const AdminProducts = () => {
   // Calculate Metrics
   const totalVaultValue = products.reduce((acc, p) => {
     const pStock = (p.variants || []).reduce((sum, v) => sum + (v.stock || 0), 0);
-    const pPrice = Math.min(...(p.variants || [{ price: 0 }]).map((v) => v.price || 0));
+    const prices = p.variants?.length ? p.variants.map((v) => Number(v.price) || 0) : [0];
+    const pPrice = Math.min(...prices);
     return acc + pStock * pPrice;
   }, 0);
 
@@ -2287,22 +2288,46 @@ export const AdminProducts = () => {
                 <p className="text-xs text-stone-500 font-body">
                   Select the individual catalog pieces bundled into this royal bridal set:
                 </p>
-                {form.comboItems.map((item, i) => (
-                  <div key={i} className="flex gap-2 items-center">
+                {form.comboItems.map((item, i) => {
+                  const selectedProd = products.find((p) => p._id === item.product);
+                  const prodVariants = selectedProd?.variants || [];
+                  return (
+                  <div key={i} className="flex flex-wrap gap-2 items-center">
                     <select
                       value={item.product}
                       onChange={(e) => {
                         const prodId = e.target.value;
+                        const prod = products.find((p) => p._id === prodId);
+                        const defaultSku = prod?.variants?.[0]?.sku || '';
                         setForm((f) => ({
                           ...f,
-                          comboItems: f.comboItems.map((c, n) => (n === i ? { ...c, product: prodId } : c)),
+                          comboItems: f.comboItems.map((c, n) => (n === i ? { ...c, product: prodId, variantSku: defaultSku } : c)),
                         }));
                       }}
-                      className="flex-1 p-2 bg-white border rounded-lg text-xs"
+                      className="flex-1 min-w-[160px] p-2 bg-white border rounded-lg text-xs"
                     >
                       <option value="">Select piece from catalogue</option>
-                      {products.filter((p) => p._id !== editingId).map((p) => (
+                      {products.filter((p) => p._id !== editingId && p.isActive !== false && p.productType !== 'combo').map((p) => (
                         <option key={p._id} value={p._id}>{p.name}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={item.variantSku || ''}
+                      onChange={(e) => {
+                        const sku = e.target.value;
+                        setForm((f) => ({
+                          ...f,
+                          comboItems: f.comboItems.map((c, n) => (n === i ? { ...c, variantSku: sku } : c)),
+                        }));
+                      }}
+                      disabled={!prodVariants.length}
+                      className="w-36 p-2 bg-white border rounded-lg text-xs disabled:opacity-50"
+                    >
+                      <option value="">{prodVariants.length ? 'Select variant SKU' : 'No variants'}</option>
+                      {prodVariants.map((v) => (
+                        <option key={v.sku} value={v.sku}>
+                          {v.label ? `${v.label} (${v.sku})` : v.sku}
+                        </option>
                       ))}
                     </select>
                     <input
@@ -2331,7 +2356,8 @@ export const AdminProducts = () => {
                       <X size={16} />
                     </button>
                   </div>
-                ))}
+                  );
+                })}
                 <button
                   type="button"
                   onClick={() =>

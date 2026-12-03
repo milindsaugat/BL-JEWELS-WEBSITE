@@ -22,20 +22,11 @@ export const Collection = () => {
   const [priceMax, setPriceMax] = useState(500000);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
-  // Sync with searchParams on URL change
+  // Sync with searchParams on URL change (also reset cleared params)
   useEffect(() => {
-    const m = searchParams.get('metal');
-    if (m !== null) {
-      setSelectedMetal(m.toLowerCase());
-    }
-    const k = searchParams.get('karat');
-    if (k !== null) {
-      setSelectedKarat(k);
-    }
-    const occ = searchParams.get('occasion');
-    if (occ !== null) {
-      setSelectedOccasion(occ);
-    }
+    setSelectedMetal((searchParams.get('metal') || '').toLowerCase());
+    setSelectedKarat(searchParams.get('karat') || '');
+    setSelectedOccasion(searchParams.get('occasion') || '');
   }, [searchParams]);
 
   useEffect(() => {

@@ -73,6 +73,8 @@ const userSchema = new mongoose.Schema({
   resetToken: { type: String, select: false },
   resetOtp: { type: String, select: false },
   resetExpiry: Date,
+  resetAction: { type: String, select: false },
+  resetOtpAttempts: { type: Number, default: 0, select: false },
   isActive: {
     type: Boolean,
     default: true,

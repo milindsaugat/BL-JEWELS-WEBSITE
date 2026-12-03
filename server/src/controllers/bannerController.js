@@ -84,10 +84,19 @@ export const createBanner = async (req, res) => {
   }
 };
 
+const BANNER_UPDATABLE_FIELDS = [
+  'title', 'isImageOnly', 'subtitle', 'eyebrow', 'image', 'cloudinaryPublicId',
+  'mobileImage', 'mobileCloudinaryPublicId', 'ctaText', 'ctaLink',
+  'secondaryCtaText', 'secondaryCtaLink', 'badgeText', 'order', 'isActive',
+];
+
 export const updateBanner = async (req, res) => {
   try {
     const { id } = req.params;
-    const updates = req.body;
+    const updates = {};
+    for (const key of BANNER_UPDATABLE_FIELDS) {
+      if (req.body[key] !== undefined) updates[key] = req.body[key];
+    }
 
     if (getDbStatus()) {
       const existing = await Banner.findById(id);

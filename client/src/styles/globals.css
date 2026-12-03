@@ -18,9 +18,10 @@
   }
 
   html {
-    scroll-behavior: smooth;
     scroll-padding-top: 9.5rem;
-    overflow-y: visible !important;
+    scrollbar-gutter: stable;
+    overscroll-behavior-y: none;
+    overflow-y: auto !important;
   }
 
   :root {
@@ -698,6 +699,10 @@
   opacity: 1;
 }
 
+.bg-\[\#930303\] .gullak-swap-icon img {
+  filter: brightness(0) invert(1);
+}
+
 /* ── Shagun Gullak 3-Step Animated Timeline Line & Orbit Halo ────────────── */
 @keyframes gullak-line-flow {
   0% {
@@ -776,4 +781,18 @@
 
 .gullak-branch-flow {
   animation: gullak-branch-dash 1.8s linear infinite;
+}
+
+/* Smooth GPU-only tab & route content entrance (no transform shift / layout jitter) */
+@keyframes blTabFade {
+  from {
+    opacity: 0.72;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.bl-tab-panel {
+  animation: blTabFade 140ms ease-out;
 }

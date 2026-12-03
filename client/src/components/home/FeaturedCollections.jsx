@@ -148,7 +148,7 @@ export const FeaturedCollections = ({ categories = [], initialOccasions = [] }) 
                 <div className="relative aspect-square w-full rounded-2xl overflow-hidden bg-stone-100 border border-stone-200/90 group-hover:border-gold-400 group-hover:shadow-gold transition-all duration-200 shadow-xs">
                   {/* Jewelry Image */}
                   <img
-                    src={cat.image || '/images/categories/default.jpg'}
+                    src={cat.image || '/images/bl-jewels-icon.png'}
                     alt={cat.name}
                     draggable={false}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out pointer-events-none"

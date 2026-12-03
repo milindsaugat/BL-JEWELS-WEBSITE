@@ -117,6 +117,12 @@ export const CartDrawer = () => {
       const res = await couponService.validateCoupon({
         code: codeToApply.trim(),
         cartTotal: subtotal,
+        cartItems: items.map((item) => ({
+          productId: item.product?._id || item.productId || item._id || item.product,
+          name: item.product?.name || item.name || '',
+          categoryName: item.product?.categoryName || item.product?.category?.name || item.categoryName || '',
+          metal: item.product?.metal || item.metal || '',
+        })),
       });
 
       if (res.success && res.coupon) {

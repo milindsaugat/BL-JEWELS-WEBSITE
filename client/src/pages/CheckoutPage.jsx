@@ -97,11 +97,7 @@ export const CheckoutPage = () => {
   }, [qrZoomSrc]);
 
   if (!isAuthenticated) return <Navigate to="/cart" replace />;
-
-  if (items.length === 0) {
-    navigate('/cart');
-    return null;
-  }
+  if (items.length === 0) return <Navigate to="/cart" replace />;
 
   const subtotal = getSubtotal();
   const shipping = getShipping();
@@ -293,9 +289,10 @@ export const CheckoutPage = () => {
               },
               modal: {
                 ondismiss: function () {
+                  orderService.cancelUnpaidOrder(placedOrder._id).catch(() => {});
                   setIsSubmitting(false);
                   setSubmitError(
-                    'Razorpay payment was dismissed. You can retry payment or choose another payment method.'
+                    'Razorpay payment was dismissed and your order lock was released. You can retry payment or choose another method.'
                   );
                 },
               },
@@ -303,6 +300,7 @@ export const CheckoutPage = () => {
 
             const rzp = new window.Razorpay(options);
             rzp.on('payment.failed', function (resp) {
+              orderService.cancelUnpaidOrder(placedOrder._id).catch(() => {});
               setIsSubmitting(false);
               setSubmitError(
                 `Payment failed: ${resp.error?.description || resp.error?.reason || 'Transaction could not be completed.'}`
@@ -310,6 +308,7 @@ export const CheckoutPage = () => {
             });
             rzp.open();
           } catch (rzpErr) {
+            orderService.cancelUnpaidOrder(placedOrder._id).catch(() => {});
             setIsSubmitting(false);
             setSubmitError(
               rzpErr.response?.data?.message ||
@@ -955,8 +954,8 @@ export const CheckoutPage = () => {
 
               {/* Items Preview */}
               <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
-                {items.map((item) => (
-                  <div key={item.product._id} className="flex items-center gap-3 text-xs font-body">
+                {items.map((item, idx) => (
+                  <div key={`${item.product._id}-${item.variant?.sku || item.variant?.label || idx}`} className="flex items-center gap-3 text-xs font-body">
                     <img
                       src={item.product.images?.[0]?.url || item.product.image}
                       alt={item.product.name}

@@ -566,10 +566,10 @@ export const Navbar = () => {
         <div className="flex items-center justify-between gap-4 md:gap-8">
           
           {/* Left: Mobile Menu Toggle & Brand Logo */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 -ml-2 text-stone-800 hover:text-[#930303] lg:hidden transition-colors cursor-pointer"
+              className="p-2 -ml-2 text-stone-800 hover:text-[#930303] lg:hidden transition-colors cursor-pointer shrink-0"
               aria-label="Toggle navigation menu"
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -585,7 +585,7 @@ export const Navbar = () => {
               <img
                 src="/images/bl-jewels-logo.png"
                 alt="BL Jewels"
-                className="sm:hidden h-10 w-auto object-contain transition-transform duration-300"
+                className="sm:hidden h-9 w-auto object-contain transition-transform duration-300"
               />
             </Link>
           </div>
@@ -609,8 +609,17 @@ export const Navbar = () => {
           </div>
 
           {/* Right: Actions */}
-          <div className="flex items-center gap-2 sm:gap-3.5 lg:gap-4 shrink-0">
-            
+          <div className="flex items-center gap-1.5 sm:gap-3 lg:gap-4 shrink-0">
+            {/* Mobile-only Search Button */}
+            <button
+              type="button"
+              onClick={openSearch}
+              className="md:hidden p-2 text-stone-700 hover:text-[#930303] transition-colors cursor-pointer"
+              aria-label="Search Jewellery"
+            >
+              <Search className="w-6 h-6 stroke-[1.8]" />
+            </button>
+
             {/* Live Gold Rate Chip */}
             <button
               onClick={openLiveRate}
@@ -631,7 +640,7 @@ export const Navbar = () => {
                   className="p-2 text-stone-700 hover:text-[#930303] transition-colors relative cursor-pointer"
                   aria-label="Shagun Gullak Notifications"
                 >
-                  <Bell className="w-5 h-5 stroke-[1.75]" />
+                  <Bell className="w-6 h-6 md:w-5 md:h-5 stroke-[1.8]" />
                   {gullakAlerts.length > 0 && (
                     <span className="absolute top-0 right-0 w-4 h-4 rounded-full bg-[#930303] text-white text-[10px] font-bold flex items-center justify-center font-body shadow-xs animate-pulse">
                       {gullakAlerts.length}
@@ -639,7 +648,7 @@ export const Navbar = () => {
                   )}
                 </button>
                 {bellOpen && (
-                  <div className="absolute right-0 top-11 w-80 bg-white rounded-2xl shadow-2xl border border-stone-200 overflow-hidden z-50">
+                  <div className="absolute right-0 top-11 w-[min(20rem,calc(100vw-1.5rem))] bg-white rounded-2xl shadow-2xl border border-stone-200 overflow-hidden z-50">
                     <div className="px-4 py-3 bg-[#FAF7F2] border-b border-stone-200 flex items-center justify-between">
                       <span className="text-xs font-bold text-stone-900">Shagun Gullak Reminders</span>
                       <Link
@@ -674,6 +683,8 @@ export const Navbar = () => {
               </div>
             )}
 
+            {/* Desktop Header Icons (moved to MobileBottomNav below 768px) */}
+            <div className="hidden md:flex items-center gap-3 lg:gap-4 shrink-0">
             {/* Shagun Gullak 10+1 Icon (Shakes every 3 seconds; GULLLAK1 normal, GULLAK on hover) */}
             <Link
               to="/shagun-gullak"
@@ -813,7 +824,7 @@ export const Navbar = () => {
 
                         {user?.role === 'admin' && (
                           <a
-                            href="http://localhost:5174"
+                            href={import.meta.env.VITE_ADMIN_URL || 'http://localhost:5174'}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="flex items-center justify-between px-3 py-2 text-xs text-[#930303] font-semibold bg-[#930303]/5 hover:bg-[#930303]/10 rounded-xl transition-colors my-1"
@@ -871,6 +882,7 @@ export const Navbar = () => {
                   )}
                 </div>
               )}
+            </div>
             </div>
 
           </div>
@@ -1266,7 +1278,7 @@ export const Navbar = () => {
 
             {user?.role === 'admin' && (
               <a
-                href="http://localhost:5174"
+                href={import.meta.env.VITE_ADMIN_URL || 'http://localhost:5174'}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center justify-between text-[#930303] font-semibold py-1.5 px-3 bg-[#930303]/5 rounded-xl border border-[#930303]/20"

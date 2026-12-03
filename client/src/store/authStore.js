@@ -53,11 +53,13 @@ export const useAuthStore = create((set, get) => ({
 
         localStorage.setItem('bl_access_token', data.accessToken);
         localStorage.setItem('bl_user', JSON.stringify(data.user));
+        const syncedWishlist = data.user.wishlist || get().wishlist;
+        localStorage.setItem('bl_wishlist', JSON.stringify(syncedWishlist));
         set({
           user: data.user,
           token: data.accessToken,
           isAuthenticated: true,
-          wishlist: data.user.wishlist || get().wishlist,
+          wishlist: syncedWishlist,
           isLoading: false,
         });
         return { success: true, requireOtp: false };
@@ -77,11 +79,13 @@ export const useAuthStore = create((set, get) => ({
       if (data.success) {
         localStorage.setItem('bl_access_token', data.accessToken);
         localStorage.setItem('bl_user', JSON.stringify(data.user));
+        const syncedWishlist = data.user.wishlist || get().wishlist;
+        localStorage.setItem('bl_wishlist', JSON.stringify(syncedWishlist));
         set({
           user: data.user,
           token: data.accessToken,
           isAuthenticated: true,
-          wishlist: data.user.wishlist || get().wishlist,
+          wishlist: syncedWishlist,
           isLoading: false,
         });
         return { success: true };
@@ -105,6 +109,7 @@ export const useAuthStore = create((set, get) => ({
           requireOtp: true,
           email: data.email,
           message: data.message,
+          otp: data.otp || data.demoOtp,
         };
       }
       return { success: false, message: data.message };
@@ -121,11 +126,13 @@ export const useAuthStore = create((set, get) => ({
       if (data.success) {
         localStorage.setItem('bl_access_token', data.accessToken);
         localStorage.setItem('bl_user', JSON.stringify(data.user));
+        const syncedWishlist = data.user.wishlist || [];
+        localStorage.setItem('bl_wishlist', JSON.stringify(syncedWishlist));
         set({
           user: data.user,
           token: data.accessToken,
           isAuthenticated: true,
-          wishlist: data.user.wishlist || [],
+          wishlist: syncedWishlist,
           isLoading: false,
         });
         return { success: true };
@@ -165,10 +172,13 @@ export const useAuthStore = create((set, get) => ({
 
         localStorage.setItem('bl_access_token', data.accessToken);
         localStorage.setItem('bl_user', JSON.stringify(data.user));
+        const syncedWishlist = data.user.wishlist || [];
+        localStorage.setItem('bl_wishlist', JSON.stringify(syncedWishlist));
         set({
           user: data.user,
           token: data.accessToken,
           isAuthenticated: true,
+          wishlist: syncedWishlist,
           isLoading: false,
         });
         return { success: true };

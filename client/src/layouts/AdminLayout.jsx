@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Outlet, NavLink, Link, useNavigate, useLocation } from 'react-router-dom';
+import React, { useState, useEffect, Suspense } from 'react';
+import { Outlet, NavLink, Link, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
   Image as BannerIcon,
@@ -31,6 +31,7 @@ export const AdminLayout = () => {
   }, [location.pathname]);
 
   useEffect(() => {
+    if (!isAuthenticated || user?.role !== 'admin') return;
     const fetchBadges = () => {
       api.get('/auth/admin/sidebar-badges')
         .then((res) => {
@@ -46,7 +47,11 @@ export const AdminLayout = () => {
       clearInterval(interval);
       window.removeEventListener('bl-badges-refresh', onRefresh);
     };
-  }, []);
+  }, [isAuthenticated, user?.role]);
+
+  if (!isAuthenticated || user?.role !== 'admin') {
+    return <Navigate to="/admin/login" replace />;
+  }
 
   const handleLogout = () => {
     logout();
@@ -59,7 +64,6 @@ export const AdminLayout = () => {
     { label: 'Jewelry Products', path: '/admin/products', icon: ShoppingBag },
     { label: 'Orders & Dispatch', path: '/admin/orders', icon: Package, badgeKey: 'orders' },
     { label: 'Customers & Users', path: '/admin/users', icon: Users, badgeKey: 'customers' },
-    { label: 'Support & Inquiries', path: '/admin/support', icon: LifeBuoy, badgeKey: 'support' },
     { label: 'Coupons & Offers', path: '/admin/coupons', icon: Tag },
   ];
 
@@ -257,7 +261,9 @@ export const AdminLayout = () => {
 
         {/* Dashboard Content Outlet */}
         <main className="flex-1 p-6 md:p-8 overflow-y-auto">
-          <Outlet />
+          <Suspense fallback={<div role="status" className="min-h-[60vh]" />}>
+            <Outlet />
+          </Suspense>
         </main>
 
       </div>

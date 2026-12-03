@@ -124,7 +124,7 @@ export const AdminUsers = () => {
   };
 
   useEffect(() => {
-    if (selectedUserId) {
+    if (selectedUserId || editingUser) {
       document.body.style.overflow = 'hidden';
     } else {
       document.body.style.overflow = '';
@@ -132,7 +132,7 @@ export const AdminUsers = () => {
     return () => {
       document.body.style.overflow = '';
     };
-  }, [selectedUserId]);
+  }, [selectedUserId, editingUser]);
 
   // Fast Concurrent Data Fetcher
   const loadData = useCallback(async (page = 1) => {
@@ -163,8 +163,10 @@ export const AdminUsers = () => {
     } catch (err) {
       console.error('Failed to load user directory:', err);
       const status = err.response?.status;
-      if (status === 401 || status === 403) {
+      if (status === 401) {
         toast.error('Session expired. Redirecting to admin sign-in...');
+      } else if (status === 403) {
+        toast.error(err.response?.data?.message || 'Permission denied for this operation.');
       } else {
         toast.error(err.response?.data?.message || 'Unable to fetch users directory.');
       }
@@ -842,7 +844,7 @@ export const AdminUsers = () => {
                                 {money(ord.pricing?.total)}
                               </p>
                               <span className="text-[10px] text-stone-400 uppercase font-medium">
-                                {ord.paymentMethod || 'Razorpay'}
+                                {ord.payment?.method || ord.paymentMethod || 'Razorpay'}
                               </span>
                             </div>
                           </div>

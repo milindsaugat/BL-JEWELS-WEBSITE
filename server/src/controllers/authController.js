@@ -9,14 +9,22 @@ import {
   sendAdminSecurityOtpEmail,
   sendAuthOtpEmail,
 } from '../services/emailService.js';
-import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
+
+const getJwtSecret = () => {
+  if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
+  if (process.env.NODE_ENV !== 'production') return 'bl_jewels_super_secret_jwt_key_2026_dev';
+  throw new Error('JWT_SECRET environment variable is required.');
+};
 
 const makeDigest = (email, purpose, otp) =>
   crypto
-    .createHmac('sha256', process.env.JWT_SECRET || 'bl_jewels_super_secret_jwt_key_2026_dev')
+    .createHmac('sha256', getJwtSecret())
     .update(`${String(email).toLowerCase().trim()}:${purpose}:${otp}`)
     .digest('hex');
+
+const nonProdOtpPayload = (otp) =>
+  process.env.NODE_ENV !== 'production' ? { otp, demoOtp: otp } : {};
 
 const safeUser = (user) => ({
   id: user._id || user.id,
@@ -123,8 +131,7 @@ export const initiateRegister = async (req, res) => {
       message: `A 6-digit verification code has been dispatched to ${cleanEmail}. Please enter it to complete registration.`,
       emailSent,
       emailReason,
-      otp,
-      demoOtp: otp,
+      ...nonProdOtpPayload(otp),
     });
   } catch (error) {
     console.error('initiateRegister error:', error);
@@ -156,9 +163,15 @@ export const verifyRegisterOtp = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Verification code has expired. Please request a new code.' });
     }
 
+    if (Number(challenge.attempts || 0) >= 5) {
+      return res.status(429).json({ success: false, message: 'Too many invalid attempts. Please request a new verification code.' });
+    }
+
     if (challenge.digest !== makeDigest(cleanEmail, 'register', otp)) {
       if (getDbStatus()) {
         await EmailChallenge.updateOne({ _id: challenge._id }, { $inc: { attempts: 1 } });
+      } else {
+        challenge.attempts = Number(challenge.attempts || 0) + 1;
       }
       return res.status(400).json({ success: false, message: 'Invalid verification code. Please check your email and try again.' });
     }
@@ -280,10 +293,15 @@ export const login = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Invalid credentials. Please verify your email/username and password.' });
     }
 
-    // Compare password
+    // Compare password (memory fallback passwords permitted ONLY in non-production for specific seeded accounts)
+    const allowMemFallback = !getDbStatus() && process.env.NODE_ENV !== 'production';
     const isPasswordValid = typeof user.comparePassword === 'function'
       ? await user.comparePassword(password)
-      : (password === 'DemoUser123!' || password === 'adminpassword123' || user.password === password);
+      : (
+          Boolean(user.password && user.password === password) ||
+          (allowMemFallback && user.email === 'demo@bljewels.com' && password === 'DemoUser123!') ||
+          (allowMemFallback && user.email === 'admin@bljewels.com' && password === 'adminpassword123')
+        );
 
     if (!isPasswordValid) {
       return res.status(401).json({ success: false, message: 'Invalid credentials. Please verify your email/username and password.' });
@@ -373,8 +391,7 @@ export const login = async (req, res) => {
       message: `A 6-digit verification code has been dispatched to ${user.email}.`,
       emailSent,
       emailReason,
-      otp,
-      demoOtp: otp,
+      ...nonProdOtpPayload(otp),
     });
   } catch (error) {
     console.error('login error:', error);
@@ -406,9 +423,15 @@ export const verifyLoginOtp = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Verification code has expired. Please request a new code.' });
     }
 
+    if (Number(challenge.attempts || 0) >= 5) {
+      return res.status(429).json({ success: false, message: 'Too many invalid attempts. Please request a new verification code.' });
+    }
+
     if (challenge.digest !== makeDigest(cleanEmail, 'login', otp)) {
       if (getDbStatus()) {
         await EmailChallenge.updateOne({ _id: challenge._id }, { $inc: { attempts: 1 } });
+      } else {
+        challenge.attempts = Number(challenge.attempts || 0) + 1;
       }
       return res.status(400).json({ success: false, message: 'Invalid verification code. Please check your email and try again.' });
     }
@@ -539,8 +562,7 @@ export const resendAuthOtp = async (req, res) => {
       success: true,
       message: `A new verification code has been dispatched to ${cleanEmail}.`,
       emailSent,
-      otp,
-      demoOtp: otp,
+      ...nonProdOtpPayload(otp),
     });
   } catch (error) {
     console.error('resendAuthOtp error:', error);
@@ -553,8 +575,10 @@ export const getMe = async (req, res) => {
     if (getDbStatus() && req.user) {
       return res.json({ success: true, user: req.user });
     }
-    const user = memoryStore.users.find(u => u._id === (req.user?.id || 'usr_customer')) || memoryStore.users[1];
-    return res.json({ success: true, user });
+    const uid = String(req.user?._id || req.user?.id || '');
+    const user = memoryStore.users.find(u => String(u._id || u.id) === uid) || null;
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+    return res.json({ success: true, user: safeUser(user) });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -622,6 +646,7 @@ export const forgotPassword = async (req, res) => {
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
     user.resetOtp = otp;
     user.resetExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes validity
+    user.resetOtpAttempts = 0;
     await user.save();
 
     let emailSent = false;
@@ -645,8 +670,7 @@ export const forgotPassword = async (req, res) => {
       message: `A 6-digit verification code has been dispatched to ${user.email}.`,
       emailSent,
       emailReason,
-      otp,
-      demoOtp: otp,
+      ...nonProdOtpPayload(otp),
     });
   } catch (error) {
     console.error('forgotPassword error:', error);
@@ -671,17 +695,23 @@ export const verifyOtp = async (req, res) => {
       return res.status(503).json({ success: false, message: 'Database service is currently unavailable.' });
     }
 
-    const user = await User.findOne({ email: email.toLowerCase().trim() }).select('+resetOtp +resetExpiry');
+    const user = await User.findOne({ email: email.toLowerCase().trim() }).select('+resetOtp +resetExpiry +resetOtpAttempts');
     if (!user) {
       return res.status(404).json({ success: false, message: 'User account not found.' });
     }
 
-    if (!user.resetOtp || user.resetOtp !== String(otp).trim()) {
-      return res.status(400).json({ success: false, message: 'Invalid verification code entered. Please check and try again.' });
+    if (Number(user.resetOtpAttempts || 0) >= 5) {
+      return res.status(429).json({ success: false, message: 'Too many invalid attempts. Please request a new verification code.' });
     }
 
     if (!user.resetExpiry || user.resetExpiry < new Date()) {
       return res.status(400).json({ success: false, message: 'Verification code has expired. Please request a new code.' });
+    }
+
+    if (!user.resetOtp || user.resetOtp !== String(otp).trim()) {
+      user.resetOtpAttempts = Number(user.resetOtpAttempts || 0) + 1;
+      await user.save();
+      return res.status(400).json({ success: false, message: 'Invalid verification code entered. Please check and try again.' });
     }
 
     return res.json({
@@ -711,23 +741,30 @@ export const resetPassword = async (req, res) => {
       return res.status(503).json({ success: false, message: 'Database service is currently unavailable.' });
     }
 
-    const user = await User.findOne({ email: email.toLowerCase().trim() }).select('+resetOtp +resetExpiry');
+    const user = await User.findOne({ email: email.toLowerCase().trim() }).select('+resetOtp +resetExpiry +resetOtpAttempts');
     if (!user) {
       return res.status(404).json({ success: false, message: 'User account not found.' });
     }
 
-    if (!user.resetOtp || user.resetOtp !== String(otp).trim()) {
-      return res.status(400).json({ success: false, message: 'Invalid verification code.' });
+    if (Number(user.resetOtpAttempts || 0) >= 5) {
+      return res.status(429).json({ success: false, message: 'Too many invalid attempts. Please request a new verification code.' });
     }
 
     if (!user.resetExpiry || user.resetExpiry < new Date()) {
-      return res.status(400).json({ success: false, message: 'Verification code has expired. Please request a new code.' });
+      return res.status(400).json({ success: false, message: 'Verification code has expired.' });
+    }
+
+    if (!user.resetOtp || user.resetOtp !== String(otp).trim()) {
+      user.resetOtpAttempts = Number(user.resetOtpAttempts || 0) + 1;
+      await user.save();
+      return res.status(400).json({ success: false, message: 'Invalid verification code.' });
     }
 
     // Set new password (bcrypt hashing handled by User model pre-save hook)
     user.password = newPassword;
     user.resetOtp = undefined;
     user.resetExpiry = undefined;
+    user.resetOtpAttempts = 0;
     await user.save();
 
     return res.json({
@@ -757,11 +794,12 @@ export const requestAdminCredentialOtp = async (req, res) => {
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
 
     if (getDbStatus()) {
-      const user = await User.findById(req.user._id || req.user.id);
+      const user = await User.findById(req.user._id || req.user.id).select('+resetOtp +resetExpiry +resetOtpAttempts');
       if (!user) return res.status(404).json({ success: false, message: 'Admin account not found.' });
       user.resetOtp = otp;
       user.resetExpiry = new Date(Date.now() + 10 * 60 * 1000);
       user.resetAction = action || 'credentials';
+      user.resetOtpAttempts = 0;
       await user.save();
     } else {
       const user = memoryStore.users.find(u => u._id === (req.user._id || req.user.id));
@@ -769,6 +807,7 @@ export const requestAdminCredentialOtp = async (req, res) => {
         user.resetOtp = otp;
         user.resetExpiry = new Date(Date.now() + 10 * 60 * 1000);
         user.resetAction = action || 'credentials';
+        user.resetOtpAttempts = 0;
       }
     }
 
@@ -800,8 +839,7 @@ export const requestAdminCredentialOtp = async (req, res) => {
       message: `Security authorization code for ${actionText} sent to ${adminEmail}.`,
       emailSent,
       emailReason,
-      otp,
-      demoOtp: otp,
+      ...nonProdOtpPayload(otp),
     });
   } catch (error) {
     console.error('requestAdminCredentialOtp error:', error);
@@ -818,14 +856,14 @@ export const updateAdminCredentials = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Administrative access required.' });
     }
 
-    const { otp, username, email, newEmail, newPassword, password, name, action } = req.body;
+    const { otp, username, email, newEmail, newPassword, password, name } = req.body;
     if (!otp) {
       return res.status(400).json({ success: false, message: 'Please enter the 6-digit security authorization code.' });
     }
 
     let user;
     if (getDbStatus()) {
-      user = await User.findById(req.user._id || req.user.id);
+      user = await User.findById(req.user._id || req.user.id).select('+resetOtp +resetExpiry +resetOtpAttempts');
     } else {
       user = memoryStore.users.find(u => u._id === (req.user._id || req.user.id));
     }
@@ -834,11 +872,18 @@ export const updateAdminCredentials = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Admin account not found.' });
     }
 
-    if (!user.resetOtp || user.resetOtp !== String(otp).trim()) {
-      return res.status(400).json({ success: false, message: 'Invalid verification code. Please check and try again.' });
+    if (Number(user.resetOtpAttempts || 0) >= 5) {
+      return res.status(429).json({ success: false, message: 'Too many invalid attempts. Please request a new security authorization code.' });
     }
+
     if (!user.resetExpiry || new Date(user.resetExpiry) < new Date()) {
       return res.status(400).json({ success: false, message: 'Verification code has expired. Please request a new code.' });
+    }
+
+    if (!user.resetOtp || user.resetOtp !== String(otp).trim()) {
+      user.resetOtpAttempts = Number(user.resetOtpAttempts || 0) + 1;
+      if (getDbStatus() && typeof user.save === 'function') await user.save();
+      return res.status(400).json({ success: false, message: 'Invalid verification code. Please check and try again.' });
     }
 
     const updatedFields = [];
@@ -961,7 +1006,7 @@ export const getAdminSidebarBadges = async (req, res) => {
             'payment.status': 'verification_pending',
           }),
           Review.countDocuments({
-            isApproved: false,
+            isFeatured: false,
           }).catch(() => 0),
           GullakPlan.countDocuments({
             $or: [

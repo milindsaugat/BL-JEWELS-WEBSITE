@@ -130,7 +130,7 @@ export const AdminDashboard = () => {
       try {
         const [ordRes, prodRes, catRes, usrRes, tktRes] = await Promise.allSettled([
           orderService.getAllOrders(),
-          productService.getProducts({ limit: 200 }),
+          productService.getAdminProducts(),
           categoryService.getCategories(),
           userService.getUserStats(),
           ticketService.getAll({ type: 'all', status: 'all' }),

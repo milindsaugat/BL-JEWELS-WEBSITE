@@ -1,20 +1,25 @@
+import mongoose from 'mongoose';
 import Order from '../models/Order.js';
 import { productInput } from '../services/productValidation.js';
 import { getDbStatus } from '../config/db.js';
 import Product from '../models/Product.js';
 import Category from '../models/Category.js';
 import { memoryStore } from '../config/memoryStore.js';
+import { escapeRegex } from '../utils/escapeRegex.js';
 
 export const getProducts = async (req, res) => {
   try {
-    const { category, metal, karat, minPrice, maxPrice, sort, search, occasion } = req.query;
+    const { category, metal, karat, minPrice, maxPrice, sort, search, occasion, limit } = req.query;
 
     if (getDbStatus()) {
-      let query = { isActive: true };
+      const query = { isActive: true };
 
       if (category) {
         const catDoc = await Category.findOne({ slug: category });
-        if (catDoc) query.category = catDoc._id;
+        if (!catDoc) {
+          return res.json({ success: true, count: 0, products: [] });
+        }
+        query.category = catDoc._id;
       }
 
       if (metal) query['metal.type'] = metal;
@@ -22,11 +27,14 @@ export const getProducts = async (req, res) => {
       if (occasion) query.occasion = occasion;
 
       if (search) {
-        query.$or = [
-          { name: { $regex: search, $options: 'i' } },
-          { description: { $regex: search, $options: 'i' } },
-          { tags: { $in: [new RegExp(search, 'i')] } }
-        ];
+        const safeSearch = escapeRegex(String(search).trim());
+        if (safeSearch) {
+          query.$or = [
+            { name: { $regex: safeSearch, $options: 'i' } },
+            { description: { $regex: safeSearch, $options: 'i' } },
+            { tags: { $in: [new RegExp(safeSearch, 'i')] } },
+          ];
+        }
       }
 
       let sortOptions = { createdAt: -1 };
@@ -34,7 +42,24 @@ export const getProducts = async (req, res) => {
       if (sort === 'price-desc') sortOptions = { 'variants.0.price': -1 };
       if (sort === 'rating') sortOptions = { 'ratings.average': -1 };
 
-      const products = await Product.find(query).sort(sortOptions).populate('category', 'name slug');
+      const maxLimit = Math.min(200, Math.max(1, Number(limit) || 120));
+      let products = await Product.find(query)
+        .sort(sortOptions)
+        .limit(maxLimit)
+        .populate('category', 'name slug');
+
+      const minP = minPrice !== undefined && minPrice !== '' ? Number(minPrice) : null;
+      const maxP = maxPrice !== undefined && maxPrice !== '' ? Number(maxPrice) : null;
+      if ((minP !== null && Number.isFinite(minP)) || (maxP !== null && Number.isFinite(maxP))) {
+        products = products.filter((p) => {
+          const v = p.variants?.find((vr) => vr.isDefault) || p.variants?.[0];
+          const eff = Number(v?.discountPrice ?? v?.price ?? 0);
+          if (minP !== null && Number.isFinite(minP) && eff < minP) return false;
+          if (maxP !== null && Number.isFinite(maxP) && eff > maxP) return false;
+          return true;
+        });
+      }
+
       return res.json({ success: true, count: products.length, products });
     } else {
       // Memory store fallback
@@ -161,12 +186,13 @@ export const getProductsByIds = async (req, res) => {
 };
 const saveProduct = updating => async (req, res) => {
   if (!getDbStatus()) return res.status(503).json({ message: 'Database unavailable. Changes were not saved.' });
+  if (updating && !mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid product ID.' });
   try {
     const data = productInput(req.body, updating);
     if (updating && data.variants) {
       const existing = await Product.findById(req.params.id);
       const removed = (existing?.variants || []).filter(v => !data.variants.some(next => next.sku === v.sku)).map(v => v.sku);
-      if (removed.length && await Order.exists({ inventoryReserved: true, items: { $elemMatch: { product: req.params.id, 'snapshot.variant.sku': { $in: removed } } } })) return res.status(409).json({ message: 'A removed SKU is used by an open order. Keep that SKU until the order is complete.' });
+      if (removed.length && await Order.exists({ inventoryReserved: true, status: { $nin: ['delivered', 'returned', 'cancelled'] }, items: { $elemMatch: { product: req.params.id, 'snapshot.variant.sku': { $in: removed } } } })) return res.status(409).json({ message: 'A removed SKU is used by an open order. Keep that SKU until the order is complete.' });
     }
     if (data.category) {
       const category = await Category.findById(data.category);
@@ -190,6 +216,7 @@ export const updateProduct = saveProduct(true);
 
 export const deleteProduct = async (req, res) => {
   if (!getDbStatus()) return res.status(503).json({ message: 'Database unavailable. Nothing was deleted.' });
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid product ID.' });
   try {
     if (await Order.exists({ inventoryReserved: true, 'items.product': req.params.id, status: { $nin: ['delivered','returned','cancelled'] } })) return res.status(409).json({ message: 'This product has open orders. Unpublish it instead.' });
     if (await Product.exists({ 'comboItems.product': req.params.id })) return res.status(409).json({ message: 'Remove this product from its combos before deleting it.' });

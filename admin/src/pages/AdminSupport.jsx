@@ -148,7 +148,7 @@ const AdminSupport = () => {
     }, 2000);
 
     return () => clearInterval(syncInterval);
-  }, [typeFilter, statusFilter]);
+  }, [typeFilter, statusFilter, search]);
 
   useEffect(() => {
     const dialog = deleteDialogRef.current;

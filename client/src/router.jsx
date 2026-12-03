@@ -35,9 +35,8 @@ const AdminCoupons = lazy(() => import('./pages/admin/AdminCoupons').then(module
 
 export const AppRoutes = () => {
   return (
-    <Suspense fallback={<div role="status" className="min-h-[40vh] flex items-center justify-center text-stone-500">Loading?</div>}>
     <Routes>
-      {/* ── CUSTOMER STOREFRONT (with Customer Navbar, Announcement Bar, Footer, Priya Chatbot) ── */}
+      {/* ── CUSTOMER STOREFRONT (with Customer Navbar, Announcement Bar, Footer) ── */}
       <Route element={<CustomerLayout />}>
         <Route path="/" element={<Home />} />
         <Route path="/collections" element={<Collection />} />
@@ -65,10 +64,10 @@ export const AppRoutes = () => {
       </Route>
 
       {/* ── ADMIN LOGIN (Standalone Login Portal) ── */}
-      <Route path="/admin/login" element={<AdminLogin />} />
+      <Route path="/admin/login" element={<Suspense fallback={<div className="min-h-screen bg-[#120404]" />}><AdminLogin /></Suspense>} />
 
       {/* ── SEPARATE ADMIN PORTAL (with dedicated Sidebar, Topbar, No customer elements) ── */}
-      <Route path="/admin" element={<AdminLayout />}>
+      <Route path="/admin" element={<Suspense fallback={<div className="min-h-screen bg-[#F5F2EB]" />}><AdminLayout /></Suspense>}>
         <Route index element={<AdminDashboard />} />
         <Route path="banners" element={<AdminBanners />} />
         <Route path="products" element={<AdminProducts />} />
@@ -80,6 +79,5 @@ export const AppRoutes = () => {
       {/* Fallback */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
-    </Suspense>
   );
 };

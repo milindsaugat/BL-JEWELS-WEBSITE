@@ -45,6 +45,8 @@ export const RichTextEditor = ({ value = '', onChange, placeholder = 'Write your
   const [uploading, setUploading] = useState(false);
   const [showLinkInput, setShowLinkInput] = useState(false);
   const [linkUrl, setLinkUrl] = useState('');
+  const [showImgUrlInput, setShowImgUrlInput] = useState(false);
+  const [imgUrl, setImgUrl] = useState('');
   const savedRangeRef = useRef(null);
 
   useEffect(() => {
@@ -109,14 +111,25 @@ export const RichTextEditor = ({ value = '', onChange, placeholder = 'Write your
     setLinkUrl('');
   };
 
-  const handleInsertImageUrl = () => {
+  const handleOpenImgUrlBar = () => {
     saveSelection();
-    const url = window.prompt('Paste image URL (https://...)');
-    if (!url || !url.trim()) return;
+    setShowLinkInput(false);
+    setImgUrl('https://');
+    setShowImgUrlInput((v) => !v);
+  };
+
+  const handleInsertImageUrl = (e) => {
+    e.preventDefault();
+    if (!imgUrl.trim()) {
+      setShowImgUrlInput(false);
+      return;
+    }
     editorRef.current?.focus();
     restoreSelection();
-    document.execCommand('insertImage', false, url.trim());
+    document.execCommand('insertImage', false, imgUrl.trim());
     emitChange();
+    setShowImgUrlInput(false);
+    setImgUrl('');
   };
 
   const handleUploadInlineImage = async (e) => {
@@ -230,7 +243,7 @@ export const RichTextEditor = ({ value = '', onChange, placeholder = 'Write your
             >
               {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin text-[#930303]" /> : <ImageIcon className="w-3.5 h-3.5" />}
             </ToolbarButton>
-            <ToolbarButton onClick={handleInsertImageUrl} title="Insert Image by URL">
+            <ToolbarButton onClick={handleOpenImgUrlBar} title="Insert Image by URL" active={showImgUrlInput}>
               <span className="text-[10px] font-bold px-1">IMG URL</span>
             </ToolbarButton>
             <ToolbarButton onClick={() => exec('insertHorizontalRule')} title="Insert Divider Line">
@@ -290,6 +303,36 @@ export const RichTextEditor = ({ value = '', onChange, placeholder = 'Write your
           <button
             type="button"
             onClick={() => setShowLinkInput(false)}
+            className="px-2 py-1.5 text-stone-500 hover:text-stone-800 cursor-pointer"
+          >
+            Cancel
+          </button>
+        </form>
+      )}
+
+      {/* Inline Image URL Inserter */}
+      {showImgUrlInput && !sourceMode && (
+        <form
+          onSubmit={handleInsertImageUrl}
+          className="bg-amber-50/70 border-b border-amber-200 px-3 py-2 flex items-center gap-2 text-xs"
+        >
+          <input
+            type="url"
+            placeholder="https://example.com/image.jpg"
+            value={imgUrl}
+            onChange={(e) => setImgUrl(e.target.value)}
+            className="flex-1 px-2.5 py-1.5 bg-white border border-stone-300 rounded-lg text-xs focus:outline-none focus:border-[#930303]"
+            autoFocus
+          />
+          <button
+            type="submit"
+            className="px-3 py-1.5 bg-[#930303] text-white rounded-lg font-semibold cursor-pointer"
+          >
+            Insert Image
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowImgUrlInput(false)}
             className="px-2 py-1.5 text-stone-500 hover:text-stone-800 cursor-pointer"
           >
             Cancel

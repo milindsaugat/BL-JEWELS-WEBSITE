@@ -2,9 +2,11 @@ import mongoose from 'mongoose';
 
 let isDbConnected = false;
 let cachedPromise = null;
+let listenersBound = false;
 
 export const connectDB = async () => {
-  if (isDbConnected && mongoose.connection.readyState === 1) {
+  if (mongoose.connection.readyState === 1) {
+    isDbConnected = true;
     return mongoose.connection;
   }
 
@@ -22,11 +24,26 @@ export const connectDB = async () => {
 
   mongoose.set('strictQuery', false);
 
+  if (!listenersBound) {
+    listenersBound = true;
+    mongoose.connection.on('disconnected', () => {
+      isDbConnected = false;
+      cachedPromise = null;
+    });
+    mongoose.connection.on('connected', () => {
+      isDbConnected = true;
+    });
+    mongoose.connection.on('error', () => {
+      isDbConnected = false;
+      cachedPromise = null;
+    });
+  }
+
   cachedPromise = mongoose.connect(mongoUri, {
     serverSelectionTimeoutMS: 5000,
     connectTimeoutMS: 5000,
   }).then(async (conn) => {
-    isDbConnected = true;
+    isDbConnected = conn.connection.readyState === 1;
     console.log(`✦ MongoDB Atlas Connected: ${conn.connection.host}`);
     console.log(`✦ Database: ${conn.connection.name}`);
 
@@ -42,4 +59,4 @@ export const connectDB = async () => {
   return cachedPromise;
 };
 
-export const getDbStatus = () => isDbConnected;
+export const getDbStatus = () => isDbConnected && mongoose.connection.readyState === 1;
