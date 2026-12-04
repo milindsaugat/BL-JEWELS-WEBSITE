@@ -238,9 +238,8 @@ export const AdminLogin = () => {
           </div>
         )}
 
-        {/* 1-Click Instant Demo Admin Access (Dev only) */}
-        {import.meta.env.DEV && (
-        <div className="p-3.5 rounded-2xl bg-[#140404]/85 border border-[#C9A44A]/60 flex items-center justify-between gap-3 shadow-md">
+        {/* 1-Click Instant Demo Admin Access */}
+        <div className="p-3.5 rounded-2xl bg-[#140404]/85 border border-[#C9A44A]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="relative flex h-2 w-2 shrink-0">
@@ -260,13 +259,12 @@ export const AdminLogin = () => {
             type="button"
             onClick={handleQuickDemoAdminLogin}
             disabled={isLoading}
-            className="px-3.5 py-1.5 bg-gradient-to-r from-[#930303] to-[#BA1616] hover:from-[#A81010] hover:to-[#930303] text-white rounded-xl text-xs font-bold font-body shadow-[0_2px_12px_rgba(147,3,3,0.6)] flex items-center gap-1.5 shrink-0 transition-all border border-[#C9A44A]/50 cursor-pointer disabled:opacity-50"
+            className="px-3.5 py-2 sm:py-1.5 bg-gradient-to-r from-[#930303] to-[#BA1616] hover:from-[#A81010] hover:to-[#930303] text-white rounded-xl text-xs font-bold font-body shadow-[0_2px_12px_rgba(147,3,3,0.6)] flex items-center justify-center gap-1.5 shrink-0 transition-all border border-[#C9A44A]/50 cursor-pointer disabled:opacity-50"
           >
             <Zap className="w-3.5 h-3.5 text-gold-300" />
             <span>Instant Login</span>
           </button>
         </div>
-        )}
 
         {errorMsg && (
           <div className="p-3 bg-red-950/90 border border-red-500/80 rounded-xl text-red-200 text-xs font-body shadow-md">
