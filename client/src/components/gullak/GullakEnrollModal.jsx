@@ -9,7 +9,6 @@ import {
   ShieldCheck,
   ArrowRight,
   ArrowLeft,
-  Clock,
   FileCheck2,
   MapPin,
   ExternalLink,
@@ -151,9 +150,9 @@ export const GullakEnrollModal = ({
   const stepAmt = Number(config?.installmentStep || 100);
   const maxAmt = Number(config?.maxInstallmentAmount || 500000);
 
-  const [step, setStep] = useState(1); // 1: Plan | 2: Subscriber Address & KYC | 3: Nominee Address & KYC | 4: Submitted
+  const [step, setStep] = useState(1); // 1: Subscriber Address & KYC | 2: Nominee Address & KYC | 3: Submitted
   const [monthlyAmount, setMonthlyAmount] = useState(initialAmount || 5000);
-  const [dueDayOfMonth, setDueDayOfMonth] = useState(new Date().getDate() > 28 ? 28 : new Date().getDate());
+  const autoDueDay = Math.min(28, Math.max(1, new Date().getDate()));
 
   // Subscriber Details + Address + Real Docs
   const [fullName, setFullName] = useState('');
@@ -299,19 +298,7 @@ export const GullakEnrollModal = ({
     }
   };
 
-  const validateStep1 = () => {
-    const amt = Number(monthlyAmount);
-    if (!Number.isFinite(amt) || amt < minAmt || amt > maxAmt || amt % stepAmt !== 0) {
-      setErrorMsg(
-        `Monthly installment must be between ${formatINR(minAmt)} and ${formatINR(maxAmt)} in multiples of ₹${stepAmt}.`
-      );
-      return false;
-    }
-    setErrorMsg('');
-    return true;
-  };
-
-  const validateStep2 = () => {
+  const validateSubscriberStep = () => {
     if (!fullName.trim() || !phone.trim() || !email.trim() || !dob) {
       setErrorMsg('Please fill Subscriber Full Name, Mobile Number, Email and Date of Birth.');
       return false;
@@ -427,9 +414,17 @@ export const GullakEnrollModal = ({
     setErrorMsg('');
     setSubmitting(true);
     try {
+      const amt = Number(monthlyAmount);
+      if (!Number.isFinite(amt) || amt < minAmt || amt > maxAmt || amt % stepAmt !== 0) {
+        setErrorMsg(
+          `Monthly installment must be between ${formatINR(minAmt)} and ${formatINR(maxAmt)} in multiples of ₹${stepAmt}.`
+        );
+        return;
+      }
+
       const enrollRes = await gullakService.enroll({
-        monthlyAmount: Number(monthlyAmount),
-        dueDayOfMonth: Number(dueDayOfMonth),
+        monthlyAmount: amt,
+        dueDayOfMonth: autoDueDay,
         subscriberDetails: {
           fullName: fullName.trim(),
           phone: phone.trim(),
@@ -480,7 +475,7 @@ export const GullakEnrollModal = ({
         setSession({ accessToken: enrollRes.accessToken, user: enrollRes.user });
       }
       setEnrolledPlan(enrollRes.plan);
-      setStep(4);
+      setStep(3);
       if (onEnrolled) onEnrolled(enrollRes.plan);
     } catch (err) {
       setErrorMsg(err.response?.data?.message || 'Unable to submit KYC application.');
@@ -504,8 +499,8 @@ export const GullakEnrollModal = ({
             <div>
               <h3 className="font-display text-xl font-bold text-stone-900">Start Your Shagun Gullak (10+1)</h3>
               <p className="text-[11px] text-stone-500">
-                {step < 4
-                  ? `Step ${step} of 3 • KYC verifies in 24–48 hrs before 1st installment payment`
+                {step < 3
+                  ? `Step ${step} of 2 • KYC verifies in 24–48 hrs before 1st installment payment`
                   : 'KYC Application Submitted'}
               </p>
             </div>
@@ -525,96 +520,22 @@ export const GullakEnrollModal = ({
           </div>
         )}
 
-        {/* STEP 1: AMOUNT & PAY DATE */}
+        {/* STEP 1: SUBSCRIBER ADDRESS & REAL KYC DOCUMENTS */}
         {step === 1 && (
           <div className="space-y-4 text-xs">
-            <div>
-              <label className="block font-bold text-stone-800 mb-1.5">
-                Monthly Installment Amount (Min {formatINR(minAmt)}, multiples of ₹{stepAmt}) *
-              </label>
-              <input
-                type="number"
-                min={minAmt}
-                step={stepAmt}
-                max={maxAmt}
-                value={monthlyAmount}
-                onChange={(e) => setMonthlyAmount(e.target.value)}
-                className="w-full px-4 py-3 bg-stone-50 border border-stone-200 rounded-xl text-base font-bold text-[#930303]"
-              />
-              <div className="flex flex-wrap gap-2 mt-2">
-                {(config?.quickAmountPresets || [2000, 5000, 10000, 25000]).map((amt) => (
-                  <button
-                    key={amt}
-                    type="button"
-                    onClick={() => setMonthlyAmount(amt)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer ${
-                      Number(monthlyAmount) === amt
-                        ? 'bg-[#930303] text-white border-[#930303]'
-                        : 'bg-white text-stone-700 border-stone-200 hover:border-[#930303]'
-                    }`}
-                  >
-                    {formatINR(amt)}
-                  </button>
-                ))}
-              </div>
+            {/* Compact Selected Plan Summary Strip */}
+            <div className="px-4 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E5D7C3] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span className="text-stone-700">
+                Selected Plan:{' '}
+                <strong className="text-[#930303]">{formatINR(monthlyAmount)}/month</strong>
+                <span className="text-stone-400 mx-1.5">•</span>
+                <span>10 Monthly Payments</span>
+              </span>
+              <span className="font-bold text-[#930303]">
+                Jewellery Worth {formatINR(Number(monthlyAmount || 0) * 11)}
+              </span>
             </div>
 
-            <div>
-              <label className="block font-bold text-stone-800 mb-1.5">Preferred Monthly Pay Date (1st–28th) *</label>
-              <select
-                value={dueDayOfMonth}
-                onChange={(e) => setDueDayOfMonth(Number(e.target.value))}
-                className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl text-xs font-semibold"
-              >
-                {Array.from({ length: 28 }, (_, i) => i + 1).map((day) => (
-                  <option key={day} value={day}>
-                    {day}th of every month
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-stone-200 grid grid-cols-3 gap-3 text-center">
-              <div>
-                <p className="text-[10px] uppercase text-stone-500 font-semibold">You Pay (10 Mo)</p>
-                <p className="text-sm font-bold text-stone-900 mt-0.5">{formatINR(Number(monthlyAmount || 0) * 10)}</p>
-              </div>
-              <div>
-                <p className="text-[10px] uppercase text-emerald-700 font-semibold">11th Mo Bonus</p>
-                <p className="text-sm font-bold text-emerald-700 mt-0.5">+{formatINR(Number(monthlyAmount || 0))}</p>
-              </div>
-              <div>
-                <p className="text-[10px] uppercase text-[#930303] font-semibold">Jewellery Worth</p>
-                <p className="text-sm font-extrabold text-[#930303] mt-0.5">{formatINR(Number(monthlyAmount || 0) * 11)}</p>
-              </div>
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-amber-50/75 border border-amber-200 flex items-start gap-2.5 text-[11px] text-amber-950">
-              <Clock size={16} className="text-[#930303] shrink-0 mt-0.5" />
-              <div>
-                <p className="font-bold">How Enrollment Works (KYC First • Zero Upfront Payment)</p>
-                <p className="text-amber-900/90 mt-0.5 leading-relaxed">
-                  1. Submit Aadhaar (Front &amp; Back), PAN Card &amp; Address for Subscriber and Nominee → 2. Verification completes in <strong>24–48 hours</strong> → 3. You receive a confirmation email to pay your <strong>1st installment</strong>.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex justify-end pt-2">
-              <button
-                type="button"
-                onClick={() => validateStep1() && setStep(2)}
-                className="px-6 py-2.5 bg-[#930303] hover:bg-[#7A0303] text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-              >
-                <span>Next: Subscriber Address &amp; KYC</span>
-                <ArrowRight size={14} />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* STEP 2: SUBSCRIBER ADDRESS & REAL KYC DOCUMENTS */}
-        {step === 2 && (
-          <div className="space-y-4 text-xs">
             <div className="grid sm:grid-cols-2 gap-3">
               <div>
                 <label className="block font-semibold text-stone-700 mb-1">Subscriber Full Name *</label>
@@ -868,14 +789,14 @@ export const GullakEnrollModal = ({
             <div className="flex justify-between pt-2">
               <button
                 type="button"
-                onClick={() => setStep(1)}
-                className="px-4 py-2 border border-stone-200 rounded-xl font-semibold text-stone-700 flex items-center gap-1 cursor-pointer"
+                onClick={onClose}
+                className="px-4 py-2 border border-stone-200 rounded-xl font-semibold text-stone-700 cursor-pointer"
               >
-                <ArrowLeft size={14} /> Back
+                Cancel
               </button>
               <button
                 type="button"
-                onClick={() => validateStep2() && setStep(3)}
+                onClick={() => validateSubscriberStep() && setStep(2)}
                 className="px-6 py-2.5 bg-[#930303] hover:bg-[#7A0303] text-white rounded-xl font-bold flex items-center gap-1.5 cursor-pointer"
               >
                 <span>Next: Nominee KYC &amp; Address</span>
@@ -885,8 +806,8 @@ export const GullakEnrollModal = ({
           </div>
         )}
 
-        {/* STEP 3: NOMINEE DETAILS, ADDRESS, KYC DOCUMENTS & SUBMIT FOR 24-48H VERIFICATION */}
-        {step === 3 && (
+        {/* STEP 2: NOMINEE DETAILS, ADDRESS, KYC DOCUMENTS & SUBMIT FOR 24-48H VERIFICATION */}
+        {step === 2 && (
           <form onSubmit={handleCompleteEnrollment} className="space-y-4 text-xs">
             <div className="grid sm:grid-cols-2 gap-3">
               <div>
@@ -1098,7 +1019,7 @@ export const GullakEnrollModal = ({
             <div className="flex justify-between pt-2">
               <button
                 type="button"
-                onClick={() => setStep(2)}
+                onClick={() => setStep(1)}
                 className="px-4 py-2 border border-stone-200 rounded-xl font-semibold text-stone-700 flex items-center gap-1 cursor-pointer"
               >
                 <ArrowLeft size={14} /> Back
@@ -1124,8 +1045,8 @@ export const GullakEnrollModal = ({
           </form>
         )}
 
-        {/* STEP 4: KYC SUBMITTED CONFIRMATION */}
-        {step === 4 && enrolledPlan && (
+        {/* STEP 3: KYC SUBMITTED CONFIRMATION */}
+        {step === 3 && enrolledPlan && (
           <div className="p-6 bg-[#FAF7F2] border border-[#C9A44A]/40 rounded-2xl text-center space-y-4">
             <div className="w-14 h-14 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 mx-auto flex items-center justify-center">
               <CheckCircle2 size={32} />
